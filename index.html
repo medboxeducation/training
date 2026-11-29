@@ -486,8 +486,11 @@
         .notif-icon-trainer  { background: rgba(245,158,11,0.12); color: #f59e0b; }
         .notif-icon-message  { background: rgba(59,130,246,0.12); color: #3b82f6; }
         .notif-icon-call     { background: rgba(16,185,129,0.12); color: #10b981; }
-        .notif-icon-feature  { background: rgba(236,72,153,0.12); color: #ec4899; }
-        .notif-icon-exam     { background: rgba(239,68,68,0.12); color: #ef4444; }
+        .notif-icon-feature    { background: rgba(236,72,153,0.12); color: #ec4899; }
+        .notif-icon-exam       { background: rgba(239,68,68,0.12); color: #ef4444; }
+        .notif-icon-regrequest { background: rgba(139,92,246,0.12); color: #7c3aed; }
+        .notif-icon-live       { background: rgba(220,38,38,0.12); color: #dc2626; }
+        .notif-icon-cheat      { background: rgba(185,28,28,0.14); color: #b91c1c; }
         @keyframes notifBellRing {
             0%,100% { transform: rotate(0deg); }
             15%      { transform: rotate(18deg); }
@@ -5914,8 +5917,14 @@
             // إعادة ضبط نظام الإشعارات بالكامل (وإلا تبقى إشعارات المستخدم السابق ظاهرة
             // لأي مستخدم آخر يسجّل الدخول بعده على نفس الجهاز دون إعادة تحميل الصفحة)
             if (typeof _notifChatListener !== 'undefined' && _notifChatListener) { _notifChatListener(); _notifChatListener = null; }
+            if (typeof _notifFirestoreListener !== 'undefined' && _notifFirestoreListener) { _notifFirestoreListener(); _notifFirestoreListener = null; }
+            if (typeof _notifDirectListener !== 'undefined' && _notifDirectListener) { _notifDirectListener(); _notifDirectListener = null; }
+            if (typeof _notifUserStateListener !== 'undefined' && _notifUserStateListener) { _notifUserStateListener(); _notifUserStateListener = null; }
             if (typeof _notifItems !== 'undefined') _notifItems = [];
+            if (typeof _notifUserState !== 'undefined') _notifUserState = { read: {}, dismissed: {}, lastSeenAt: 0 };
             if (typeof _notifInitDone !== 'undefined') _notifInitDone = false;
+            if (typeof _notifFirstSnapshot !== 'undefined') _notifFirstSnapshot = true;
+            if (typeof _notifFilter !== 'undefined') _notifFilter = 'all';
             const notifPanelOut = document.getElementById('notifPanel');
             if (notifPanelOut) notifPanelOut.classList.add('hidden');
             _notifOpen = false;
@@ -31158,7 +31167,12 @@ ${rowsHtml ? `<h3 class="section"><i>✎</i> تفصيل الدرجات حسب ا
             // يكتب الآن في notifUserState الخاصة بكل مستخدم بدلاً من حذف
             // الوثيقة، حتى لا يؤثر حذف متدرب لإشعاره على بقية الحسابات)
             match /notifications/{notifId} {
-              allow read, create: if isAuth();
+              // قراءة مقيّدة بـ audienceKeys لحماية خصوصية الرسائل والدرجات، مع توافق للوثائق القديمة
+              allow read: if isAdmin() || (isAuth() && (
+                !('audienceKeys' in resource.data) ||
+                resource.data.audienceKeys.hasAny(['all', 'uid:' + request.auth.uid, 'role:' + userRole()])
+              ));
+              allow create: if isAuth();
               allow delete: if isAdmin();
               // يسمح فقط لمنشئ الإشعار نفسه بتحديثه لاحقاً (يُستخدم لدمج
               // إشعارَي رسالتين متتاليتين من نفس المحادثة في وثيقة واحدة
@@ -35108,13 +35122,15 @@ ${JSON.stringify(payload, null, 0)}
                 // وللأدمن، بنفس منطق إشعار الإنشاء (كانت وحدة الامتحانات لا
                 // تُرسل أي إشعار فعلي رغم وجود بنية جاهزة له في الواجهة)
                 if (typeof addNotification === 'function') {
+                    const _tNames = Array.from(_examTrainerNames);
                     addNotification({
                         type  : 'exam',
                         action: 'update',
                         title : '✏️ تحديث امتحان',
                         body  : `${payload.examType || 'امتحان'} — ${examLabel}${program?.title ? ' — ' + program.title : ''}`,
-                        targetTrainerNames: Array.from(_examTrainerNames),
-                        programKey: pk, courseKey: ck
+                        ...(_tNames.length ? { targetTrainerNames: _tNames } : { targetRole: ['admin'] }),
+                        programKey: pk, courseKey: ck,
+                        actionType: 'openProgram'
                     });
                 }
             } else {
@@ -35136,13 +35152,15 @@ ${JSON.stringify(payload, null, 0)}
                 // "إضافة متدرب" المباشر (بدون دورة) لا يوجد مدربون مستهدَفون
                 // بعينهم، فيُكتفى بإشعار الأدمن فقط (targetTrainerNames فارغة)
                 if (typeof addNotification === 'function') {
+                    const _tNames = Array.from(_examTrainerNames);
                     addNotification({
                         type  : 'exam',
                         action: 'add',
                         title : '📝 امتحان جديد',
                         body  : `${payload.examType || 'امتحان'} — ${examLabel}${program?.title ? ' — ' + program.title : ''}`,
-                        targetTrainerNames: Array.from(_examTrainerNames),
-                        programKey: pk, courseKey: ck
+                        ...(_tNames.length ? { targetTrainerNames: _tNames } : { targetRole: ['admin'] }),
+                        programKey: pk, courseKey: ck,
+                        actionType: 'openProgram'
                     });
                 }
             }
@@ -37868,6 +37886,23 @@ ${questionsHtml}
 
         // تحديث عداد المخالفات في الهيدر
         _acUpdateViolationBadge(count);
+
+        // إشعار فوري للأدمن والمدربين برصد محاولة غش مع ذكر السبب
+        if (typeof addNotification === 'function' && _examSession) {
+            const stuName = (currentUser && (currentUser.displayName || currentUser.nameAr || currentUser.email)) || 'متدرب';
+            const examTitle = _examSession.exam?.title || _examSession.exam?.examType || 'امتحان إلكتروني';
+            addNotification({
+                type: 'exam',
+                action: remaining <= 0 ? 'cheat_terminated' : 'cheat_warning',
+                title: remaining <= 0 ? '🚫 إنهاء امتحان بسبب الغش' : `⚠️ محاولة غش (${count}/${_AC_MAX_VIOLATIONS})`,
+                body: `الطالب: ${stuName} — ${examTitle} — السبب: ${label}`,
+                icon: 'ph-shield-warning',
+                targetRole: ['admin', 'trainer'],
+                programKey: _examSession.pk || null,
+                courseKey: _examSession.ck || null,
+                actionType: _examSession.pk ? 'openProgram' : null
+            });
+        }
 
         if (remaining <= 0) {
             // تجاوز الحد → إنهاء الامتحان تلقائياً بعلامة صفر
@@ -40621,18 +40656,30 @@ window.toggleWebRTCSpeaker = function() {
 // ─── إرسال إشعار للطرف الآخر عبر Firestore ──────────────────
 async function _sendCallNotification(targetUid, callId, callerName, type) {
     const db = window._rtcGetDb ? window._rtcGetDb() : null;
-    if (!db) return;
+    if (!db || !targetUid) return;
     const convId = window._rtcGetActiveChatConvId ? window._rtcGetActiveChatConvId() : null;
+    const cu = window._rtcGetCurrentUser ? window._rtcGetCurrentUser() : null;
+    const isVideo = type === 'video';
     try {
         await db.collection('notifications').add({
-            toUid:       targetUid,
-            type:        'incoming_call',
+            toUid:        targetUid,
+            type:         'call',
+            action:       'new',
+            title:        isVideo ? '📹 مكالمة مرئية واردة' : '📞 مكالمة صوتية واردة',
+            body:         `من: ${callerName || 'مستخدم'}`,
+            icon:         isVideo ? 'ph-video-camera' : 'ph-phone',
             callId,
             callerName,
-            callType:    type,
+            callType:     type,
             convId,
-            createdAt:   firebase.firestore.FieldValue.serverTimestamp(),
-            read:        false
+            targetUids:   [targetUid],
+            audienceKeys: ['uid:' + targetUid, 'role:admin'],
+            actionType:   'openChat',
+            actorUid:     cu?.uid || null,
+            actorName:    callerName || 'مستخدم',
+            clientTs:     Date.now(),
+            createdAt:    firebase.firestore.FieldValue.serverTimestamp(),
+            read:         false
         });
     } catch(e) {
         console.warn('Could not send call notification:', e);
@@ -40750,33 +40797,64 @@ const _MEDBOX_MSG_ICON   = `data:image/svg+xml,<svg xmlns='http://www.w3.org/200
 //  متغيرات نظام الإشعارات الداخلي
 // ════════════════════════════════════════════════════
 const _NOTIF_KEY      = 'medbox_notifications_v1';
-const _NOTIF_MAX      = 80;          // أقصى عدد محفوظ
+const _NOTIF_MUTE_KEY = 'medbox_notif_muted_v1';
+const _NOTIF_MAX      = 100;         // أقصى عدد محفوظ محلياً
+const _NOTIF_FETCH    = 150;         // عدد الوثائق المجلوبة من المجموعة العامة
 let   _notifItems     = [];          // المصفوفة الرئيسية
 let   _notifFilter    = 'all';       // الفلتر الحالي
 let   _notifOpen      = false;       // هل اللوحة مفتوحة؟
-let   _notifChatListener = null;     // مستمع رسائل الدردشة
-let   _notifFirestoreListener = null; // مستمع مجموعة notifications الحي (مزامنة بين الحسابات)
-let   _notifInitDone  = false;       // هل تمّ التهيئة؟
+let   _notifMuted     = (function(){ try { return localStorage.getItem(_NOTIF_MUTE_KEY) === '1'; } catch(_) { return false; } })();
+let   _notifChatListener      = null; // مستمع رسائل الدردشة
+let   _notifFirestoreListener = null; // مستمع مجموعة notifications العام
+let   _notifDirectListener    = null; // مستمع إشعارات المستخدم المباشرة (targetUids) لمنع ضياعها بحد المجموعة العامة
+let   _notifInitDone          = false;
 
-// ── حالة كل مستخدم الخاصة بإشعاراته (مقروء/محذوف محلياً) ──
-// تُخزَّن في وثيقة واحدة لكل مستخدم notifUserState/{uid}، وتُزامَن حيّاً
-// بين كل أجهزة نفس الحساب. هذا يفصل "حذف/قراءة الإشعار عندي" عن الوثيقة
-// المشتركة نفسها في notifications، فلا يعود حذف إشعار عند متدرب يحذفه
-// عند الأدمن والمدربين أيضاً (كان يُحذف من Firestore مباشرة سابقاً)
-let   _notifUserState         = { read: {}, dismissed: {} };
+// ── حالة كل مستخدم الخاصة بإشعاراته (مقروء/محذوف/آخر فتح) ──
+let   _notifUserState         = { read: {}, dismissed: {}, lastSeenAt: 0 };
 let   _notifUserStateListener = null;
-// هل هذه أول دفعة نتائج تصل من مستمع Firestore؟ تُستخدم لتفادي رنين
-// الجرس وطوفان التوستات لعشرات الإشعارات القديمة عند أول اتصال على
-// جهاز/متصفح جديد (تصل جميعها كـ"added" دفعة واحدة)
-let   _notifFirstSnapshot = true;
+let   _notifFirstSnapshot     = true;
+
+function _updateNotifMuteBtn() {
+    const btn = document.getElementById('notifMuteBtn');
+    if (!btn) return;
+    btn.title = _notifMuted ? 'تفعيل صوت وتنبيهات الإشعارات' : 'كتم صوت وتنبيهات الإشعارات';
+    btn.style.color = _notifMuted ? '#ef4444' : '#64748b';
+    btn.innerHTML = _notifMuted
+        ? '<i class="ph ph-speaker-slash text-xs"></i>'
+        : '<i class="ph ph-speaker-high text-xs"></i>';
+}
+
+function toggleNotifMute() {
+    _notifMuted = !_notifMuted;
+    try { localStorage.setItem(_NOTIF_MUTE_KEY, _notifMuted ? '1' : '0'); } catch(_) {}
+    _updateNotifMuteBtn();
+    showToast?.(_notifMuted ? '🔇 تم كتم صوت وتنبيهات الجرس' : '🔔 تم تفعيل تنبيهات الجرس', 'info');
+}
+
+function _playNotifChime() {
+    if (_notifMuted) return;
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.28);
+        setTimeout(() => { try { ctx.close(); } catch(_) {} }, 350);
+    } catch(_) {}
+}
 
 // ═══════════════════════════════════════════════════
 //  التهيئة: تُستدعى بعد تسجيل الدخول (من enterApp)
 // ═══════════════════════════════════════════════════
-/**
- * يحدّث زر تفعيل إشعارات المتصفح في رأس اللوحة
- * يُخفيه إذا كان الإذن ممنوحاً، ويُظهره إذا كان default (لم يُقرَّر بعد)
- */
 function _updateBrowserNotifBtn() {
     const btn = document.getElementById('browserNotifBtn');
     if (!btn || !('Notification' in window)) return;
@@ -40784,15 +40862,13 @@ function _updateBrowserNotifBtn() {
     if (Notification.permission === 'granted') {
         btn.classList.add('hidden');
     } else if (Notification.permission === 'denied') {
-        // لا يمكن طلب الإذن — أظهر تلميحاً مختلفاً
         btn.classList.remove('hidden');
         btn.title = 'الإشعارات محجوبة — يرجى السماح بها من إعدادات المتصفح';
         btn.style.color = '#ef4444';
         btn.style.background = 'rgba(239,68,68,0.1)';
         btn.innerHTML = '<i class="ph ph-bell-slash text-xs ml-0.5"></i>';
-        btn.onclick = () => alert('الإشعارات محجوبة في متصفحك.\nيرجى الذهاب إلى إعدادات المتصفح وإعادة السماح لهذا الموقع بإرسال الإشعارات.');
+        btn.onclick = () => showToast?.('الإشعارات محجوبة في المتصفح — يرجى تفعيلها من إعدادات الموقع في المتصفح', 'warning');
     } else {
-        // default — يمكن الطلب
         btn.classList.remove('hidden');
         btn.title = 'تفعيل إشعارات المتصفح';
         btn.style.color = '#0790AC';
@@ -40806,15 +40882,21 @@ function initNotificationSystem() {
     if (_notifInitDone) return;
     _notifInitDone = true;
     _loadNotifFromStorage();
+    _updateNotifMuteBtn();
     _renderNotifList();
     _updateNotifBadge();
     _notifFirstSnapshot = true;
-    _listenNotifUserState();
-    _listenChatForNotif();
-    _listenNotificationsFromFirebase();
-    // طلب إذن إشعارات المتصفح (OS-level) ثم تحديث الزر
+    // انتظار تحميل notifUserState أولاً (منع السباق الزمني لظهور إشعارات محذوفة لحظياً)
+    let startedFirebaseListeners = false;
+    const startListeners = () => {
+        if (startedFirebaseListeners || !_notifInitDone) return;
+        startedFirebaseListeners = true;
+        _listenChatForNotif();
+        _listenNotificationsFromFirebase();
+    };
+    _listenNotifUserState(startListeners);
+    setTimeout(startListeners, 1500);
     _requestBrowserNotifPermission().then(() => _updateBrowserNotifBtn());
-    // استمع لتغيّر حالة الإذن (Chrome 93+)
     if (typeof PermissionStatus !== 'undefined') {
         navigator.permissions?.query({ name: 'notifications' }).then(status => {
             status.onchange = () => _updateBrowserNotifBtn();
@@ -40846,21 +40928,37 @@ function _loadNotifFromStorage() {
 //  مستمع حي: يُزامن "مقروء" و"محذوف عندي" بين كل أجهزة نفس الحساب،
 //  ولا يمسّ وثيقة الإشعار المشتركة في notifications إطلاقاً
 // ═══════════════════════════════════════════════════
-function _listenNotifUserState() {
+function _listenNotifUserState(onFirstLoad) {
     const cu = currentUser;
-    if (!db || !cu) return;
+    if (!db || !cu) { if (typeof onFirstLoad === 'function') onFirstLoad(); return; }
     if (_notifUserStateListener) _notifUserStateListener();
+    let firstFired = false;
     _notifUserStateListener = db.collection('notifUserState').doc(cu.uid)
         .onSnapshot(doc => {
             const data = doc.exists ? (doc.data() || {}) : {};
-            _notifUserState = { read: data.read || {}, dismissed: data.dismissed || {} };
-            // طبّق الحالة المُحدَّثة على القائمة المحلية فوراً (تُخفي أي عنصر
-            // مُحذوف عندي من جهاز آخر، وتُحدّث علامة "مقروء")
+            _notifUserState = {
+                read: data.read || {},
+                dismissed: data.dismissed || {},
+                lastSeenAt: typeof data.lastSeenAt === 'number' ? data.lastSeenAt : 0
+            };
             _notifItems = _notifItems.filter(n => !_notifUserState.dismissed[n.id]);
-            _notifItems.forEach(n => { if (_notifUserState.read[n.id]) n.read = true; });
+            _notifItems.forEach(n => {
+                if (_notifUserState.read[n.id]) n.read = true;
+            });
+            _saveNotifToStorage();
             _renderNotifList();
             _updateNotifBadge();
-        }, err => console.warn('[Notif] userState listener error', err));
+            if (!firstFired) {
+                firstFired = true;
+                if (typeof onFirstLoad === 'function') onFirstLoad();
+            }
+        }, err => {
+            console.warn('[Notif] userState listener error', err);
+            if (!firstFired) {
+                firstFired = true;
+                if (typeof onFirstLoad === 'function') onFirstLoad();
+            }
+        });
 }
 
 // دمج مفاتيح إضافية داخل حقل خريطة متداخل (map) في وثيقة notifUserState
@@ -40880,71 +40978,92 @@ function _writeNotifUserState(field, ids) {
 //  type: 'program' | 'course' | 'trainee' | 'trainer' | 'message' | 'call' | 'feature' | 'exam'
 //  action: 'add' | 'update' | 'delete' | 'new'
 // ═══════════════════════════════════════════════════
-function addNotification({ type, action, title, body, icon, targetRole, targetTraineeIds, targetTrainerNames, targetUids, programKey, courseKey, convId, actionType }) {
-    // نتحقق فقط لتحديد هل يظهر هذا الإشعار محلياً وفورياً *لصاحب الحدث نفسه*
-    // (المُنفِّذ الحالي). هذا لا يمنع إطلاقاً حفظ الإشعار في Firestore —
-    // فصل الحفظ عن العرض المحلي ضروري: قد ينفّذ متدرب حدثاً (مثل تعديل
-    // بياناته الذاتية) لا يظهر إشعاره له هو، لكنه يجب أن يصل للأدمن/المدرب
+function _buildNotifAudienceKeys({ type, targetRole, targetTraineeIds, targetTrainerNames, targetUids }) {
+    const keys = new Set(['role:admin']);
+    if (type === 'regrequest') {
+        keys.add('role:admin');
+        return Array.from(keys);
+    }
+    if (Array.isArray(targetUids) && targetUids.length) {
+        targetUids.forEach(u => { if (u) keys.add('uid:' + u); });
+        return Array.from(keys);
+    }
+    if (Array.isArray(targetTraineeIds) && targetTraineeIds.length) {
+        keys.add('role:trainee');
+        return Array.from(keys);
+    }
+    if (Array.isArray(targetTrainerNames) && targetTrainerNames.length) {
+        keys.add('role:trainer');
+        return Array.from(keys);
+    }
+    if (Array.isArray(targetRole) && targetRole.length) {
+        targetRole.forEach(r => { if (r) keys.add('role:' + r); });
+        return Array.from(keys);
+    }
+    keys.add('all');
+    return Array.from(keys);
+}
+
+function addNotification({ type, action, title, body, icon, targetRole, targetTraineeIds, targetTrainerNames, targetUids, programKey, courseKey, convId, sessionId, actionType }) {
     const role = currentUser?.role || '';
     const shouldShowToActor = _shouldShowNotif(
         { type, action, targetRole, targetTraineeIds, targetTrainerNames, targetUids, programKey, courseKey },
         role, currentUser
     );
+    const isExplicitSelfAlert = (type === 'message' || type === 'call' || action === 'paperCorrectionSaved' || action === 'paperCorrectionDeleted');
 
-    // نولّد مرجع Firestore مسبقاً (دون انتظار الشبكة) للحصول على معرّف موحّد
-    // يُستخدم محلياً فوراً، ونفس المعرّف يصل به بقية الحسابات عبر المستمع الحي
     const ref = db ? db.collection('notifications').doc() : null;
     const id  = ref ? ref.id : ('n_' + Date.now() + '_' + Math.random().toString(36).slice(2,6));
+    const audienceKeys = _buildNotifAudienceKeys({ type, targetRole, targetTraineeIds, targetTrainerNames, targetUids });
 
     const notif = {
         id,
-        type,       // فئة الإشعار
-        action,     // نوع الحدث
-        title,      // عنوان الإشعار
-        body,       // نص الإشعار
+        type,
+        action,
+        title,
+        body,
         icon : icon || _defaultIcon(type),
         ts   : Date.now(),
-        read : false,
-        actorUid : currentUser?.uid || null,
-        convId   : convId || null,
-        actionType: actionType || null
+        read : !isExplicitSelfAlert,
+        actorUid   : currentUser?.uid || null,
+        programKey : programKey || null,
+        courseKey  : courseKey  || null,
+        convId     : convId     || null,
+        sessionId  : sessionId  || null,
+        actionType : actionType || null
     };
 
-    // العرض الفوري محلياً — فقط إذا كان المُنفِّذ نفسه من ضمن الفئة المستهدَفة
     if (shouldShowToActor) {
         _notifItems.unshift(notif);
         if (_notifItems.length > _NOTIF_MAX) _notifItems = _notifItems.slice(0, _NOTIF_MAX);
         _saveNotifToStorage();
         _renderNotifList();
         _updateNotifBadge();
-        _ringBell();
-        _showNotifToast(notif);
+        if (isExplicitSelfAlert) {
+            _ringBell();
+            _showNotifToast(notif);
+        }
     }
 
-    // حفظ في Firestore دائماً (بصرف النظر عن كون المُنفِّذ نفسه يراه أم لا)
-    // ليصل لبقية الحسابات المستهدَفة الفعلية عبر المستمع الحي
     if (ref) {
         ref.set({
             type, action, title, body,
-            icon             : notif.icon,
-            targetRole       : targetRole || null,
-            // استهداف دقيق (يُستخدم إضافةً لـ targetRole أو بدلاً عنه):
-            // متدرب واحد بعينه (مثال: تعديل حضوره/تقييمه) أو مدرّب/مدرّبون بعينهم
-            // (مثال: مدربو دورة أُنشئ لها امتحان) — بالإضافة دوماً للأدمن بجميع حساباته
-            targetTraineeIds  : (Array.isArray(targetTraineeIds)  && targetTraineeIds.length)  ? targetTraineeIds  : null,
-            targetTrainerNames: (Array.isArray(targetTrainerNames) && targetTrainerNames.length) ? targetTrainerNames : null,
-            targetUids        : (Array.isArray(targetUids) && targetUids.length) ? targetUids : null,
-            // البرنامج/الدورة المرتبطة بالإشعار (تُستخدم لتقييد ظهور إشعارات
-            // البرامج/الدورات على المتدربين المسجَّلين فعلياً في ذلك البرنامج)
-            programKey : programKey || null,
-            courseKey  : courseKey  || null,
-            convId     : convId     || null,
-            actionType : actionType || null,
-            actorUid   : currentUser?.uid || null,
-            actorName  : (currentUser && (currentUser.displayName || currentUser.nameAr || currentUser.email)) || 'مستخدم غير معروف',
-            actorRole  : currentUser?.role || null,
-            clientTs   : notif.ts,
-            createdAt  : firebase.firestore.FieldValue.serverTimestamp()
+            icon               : notif.icon,
+            targetRole         : targetRole || null,
+            targetTraineeIds   : (Array.isArray(targetTraineeIds)  && targetTraineeIds.length)  ? targetTraineeIds  : null,
+            targetTrainerNames : (Array.isArray(targetTrainerNames) && targetTrainerNames.length) ? targetTrainerNames : null,
+            targetUids         : (Array.isArray(targetUids) && targetUids.length) ? targetUids : null,
+            audienceKeys       : audienceKeys,
+            programKey         : programKey || null,
+            courseKey          : courseKey  || null,
+            convId             : convId     || null,
+            sessionId          : sessionId  || null,
+            actionType         : actionType || null,
+            actorUid           : currentUser?.uid || null,
+            actorName          : (currentUser && (currentUser.displayName || currentUser.nameAr || currentUser.email)) || 'مستخدم غير معروف',
+            actorRole          : currentUser?.role || null,
+            clientTs           : notif.ts,
+            createdAt          : firebase.firestore.FieldValue.serverTimestamp()
         }).catch(err => console.warn('addNotification: فشل الحفظ في Firestore:', err));
     }
     return notif;
@@ -41006,30 +41125,33 @@ function _shouldShowNotif(data, userRole, cu) {
     if (type === 'feature') return true;
     // الرسائل والمكالمات: بدون targetUids (حالة قديمة/احتياطية) تظهر للجميع
     if (type === 'message' || type === 'call') return true;
-    // البرامج والدورات — تظهر للأدمن والمدربين دائماً، وللمتدرب فقط إن كان
-    // مسجَّلاً فعلياً في نفس البرنامج المرتبط بالإشعار (لا يرى متدرب برنامج A
-    // إشعارات دورة من برنامج B غير مسجَّل به)
-    if (type === 'program' || type === 'course') {
+    // الجلسات المتزامنة والبرامج والدورات — للمتدرب فقط إن كان مسجّلاً في نفس البرنامج (أو جلسة عامة بلا programKey)
+    if (type === 'program' || type === 'course' || type === 'live') {
         if (userRole === 'trainee') return _isTraineeInProgram(cu, programKey);
         return true;
     }
     // المدرب/المتدرب الجديد أو تحديثهم — تظهر للجميع افتراضياً
     if (type === 'trainer' || type === 'trainee') return true;
-    // الامتحانات (بدون استهداف دقيق مُحدَّد) — تظهر للجميع افتراضياً كحل احتياطي
-    if (type === 'exam') return true;
+    // الامتحانات (بدون استهداف دقيق مُحدَّد) — للأدمن والمدربين أو لمتدربي نفس البرنامج فقط
+    if (type === 'exam') {
+        if (userRole === 'trainee') return programKey ? _isTraineeInProgram(cu, programKey) : false;
+        return true;
+    }
     return true;
 }
 
 function _defaultIcon(type) {
     const icons = {
-        program : 'ph-books',
-        course  : 'ph-chalkboard-teacher',
-        trainee : 'ph-student',
-        trainer : 'ph-chalkboard-teacher',
-        message : 'ph-chat-circle-dots',
-        call    : 'ph-phone',
-        feature : 'ph-sparkle',
-        exam    : 'ph-exam'
+        program    : 'ph-books',
+        course     : 'ph-chalkboard-teacher',
+        trainee    : 'ph-student',
+        trainer    : 'ph-chalkboard-teacher',
+        regrequest : 'ph-user-plus',
+        message    : 'ph-chat-circle-dots',
+        call       : 'ph-phone',
+        feature    : 'ph-sparkle',
+        exam       : 'ph-exam',
+        live       : 'ph-broadcast'
     };
     return icons[type] || 'ph-bell';
 }
@@ -41123,113 +41245,158 @@ function _listenChatForNotif() {
 //    لجدول الحضور/المشاركة أو جدول الدرجات الشامل)، ويزيل الإشعار محلياً
 //    فور حذفه من القاعدة من أي حساب
 // ═══════════════════════════════════════════════════
+function _processNotifDocChange(change, cu, isInitialBatch) {
+    const id   = change.doc.id;
+    const data = change.doc.data() || {};
+
+    if (change.type === 'removed') {
+        const existed = _notifItems.some(n => n.id === id);
+        if (existed) {
+            _notifItems = _notifItems.filter(n => n.id !== id);
+            _saveNotifToStorage();
+            _renderNotifList();
+            _updateNotifBadge();
+        }
+        return;
+    }
+
+    if (change.type === 'modified') {
+        if (_notifUserState.dismissed[id]) return;
+        const existing = _notifItems.find(n => n.id === id);
+        if (existing) {
+            existing.title = data.title || existing.title;
+            existing.body  = data.body  || existing.body;
+            existing.ts    = data.clientTs || Date.now();
+            if (data.actorUid !== cu.uid) {
+                existing.read = false;
+                _ringBell();
+                _showNotifToast(existing);
+            }
+            _saveNotifToStorage();
+            _renderNotifList();
+            _updateNotifBadge();
+        }
+        return;
+    }
+
+    if (change.type !== 'added') return;
+    if (_notifItems.some(n => n.id === id)) return;
+    if (_notifUserState.dismissed[id]) return;
+
+    const role = cu.role || '';
+    if (!_shouldShowNotif({
+        type: data.type,
+        action: data.action,
+        targetRole: data.targetRole,
+        targetTraineeIds: data.targetTraineeIds,
+        targetTrainerNames: data.targetTrainerNames,
+        targetUids: data.targetUids,
+        programKey: data.programKey,
+        courseKey: data.courseKey
+    }, role, cu)) return;
+
+    const ts = data.clientTs || (data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now());
+    const lastSeenAt = _notifUserState.lastSeenAt || 0;
+    const isFromSelf = !!(data.actorUid && data.actorUid === cu.uid && data.type !== 'message' && data.type !== 'call');
+    const isRead = !!_notifUserState.read[id]
+        || isFromSelf
+        || (isInitialBatch && lastSeenAt > 0 && ts <= lastSeenAt)
+        || (isInitialBatch && lastSeenAt === 0 && (Date.now() - ts) > 86400000);
+
+    const notif = {
+        id,
+        type       : data.type,
+        action     : data.action,
+        title      : data.title,
+        body       : data.body,
+        icon       : data.icon || _defaultIcon(data.type),
+        ts,
+        read       : isRead,
+        actorUid   : data.actorUid || null,
+        programKey : data.programKey || null,
+        courseKey  : data.courseKey  || null,
+        convId     : data.convId     || null,
+        sessionId  : data.sessionId  || null,
+        actionType : data.actionType || null
+    };
+
+    _notifItems.unshift(notif);
+    if (_notifItems.length > _NOTIF_MAX) _notifItems = _notifItems.slice(0, _NOTIF_MAX);
+    _saveNotifToStorage();
+    _renderNotifList();
+    _updateNotifBadge();
+
+    if (!isInitialBatch && data.actorUid && data.actorUid !== cu.uid) {
+        _ringBell();
+        _showNotifToast(notif);
+        if (!_notifMuted) {
+            _sendBrowserNotification(notif.title || 'إشعار جديد', notif.body || '', {
+                icon: '',
+                tag: 'medbox_notif_' + id,
+                onClick: () => { try { _notifItemClick(id); } catch(_) {} }
+            });
+        }
+    }
+}
+
 function _listenNotificationsFromFirebase() {
     const cu = currentUser;
     if (!db || !cu) return;
 
     if (_notifFirestoreListener) _notifFirestoreListener();
+    if (_notifDirectListener) _notifDirectListener();
     _notifFirstSnapshot = true;
+
     _notifFirestoreListener = db.collection('notifications')
         .orderBy('clientTs', 'desc')
-        .limit(_NOTIF_MAX)
+        .limit(_NOTIF_FETCH)
         .onSnapshot(snap => {
-            // أول دفعة نتائج تصل عند الاتصال (أو إعادة الاتصال) تحتوي كل
-            // الوثائق الموجودة فعلاً بصرف النظر عن قدمها؛ لا نريد رنين الجرس
-            // ولا عشرات التوستات لإشعارات قديمة عند أول فتح على جهاز جديد
             const isInitialBatch = _notifFirstSnapshot;
             _notifFirstSnapshot = false;
-
-            snap.docChanges().forEach(change => {
-                const id   = change.doc.id;
-                const data = change.doc.data() || {};
-
-                if (change.type === 'removed') {
-                    // حُذفت الوثيقة المشتركة فعلياً (مثلاً من قِبل الأدمن) — نزيلها محلياً
-                    const existed = _notifItems.some(n => n.id === id);
-                    if (existed) {
-                        _notifItems = _notifItems.filter(n => n.id !== id);
-                        _saveNotifToStorage();
-                        _renderNotifList();
-                        _updateNotifBadge();
-                    }
-                    return;
-                }
-
-                if (change.type !== 'added') return;
-                // تجاهل الإشعار إن كان مضافاً محلياً بالفعل (تمّت إضافته فوراً
-                // من نفس الجلسة عبر addNotification قبل وصول رد الشبكة)
-                if (_notifItems.some(n => n.id === id)) return;
-                // تجاهل الإشعار إن كنت قد حذفته "عندي" سابقاً من أي جهاز
-                if (_notifUserState.dismissed[id]) return;
-
-                const role = cu.role || '';
-                if (!_shouldShowNotif({
-                    type: data.type,
-                    action: data.action,
-                    targetRole: data.targetRole,
-                    targetTraineeIds: data.targetTraineeIds,
-                    targetTrainerNames: data.targetTrainerNames,
-                    targetUids: data.targetUids,
-                    programKey: data.programKey,
-                    courseKey: data.courseKey
-                }, role, cu)) return;
-
-                const notif = {
-                    id,
-                    type    : data.type,
-                    action  : data.action,
-                    title   : data.title,
-                    body    : data.body,
-                    icon    : data.icon || _defaultIcon(data.type),
-                    ts      : data.clientTs || Date.now(),
-                    read    : isInitialBatch ? true : !!_notifUserState.read[id],
-                    actorUid: data.actorUid || null,
-                    convId  : data.convId || null,
-                    actionType: data.actionType || null
-                };
-
-                _notifItems.unshift(notif);
-                if (_notifItems.length > _NOTIF_MAX) _notifItems = _notifItems.slice(0, _NOTIF_MAX);
-                _saveNotifToStorage();
-                _renderNotifList();
-                _updateNotifBadge();
-
-                // لا ننبّه إطلاقاً أثناء الدفعة الأولى (إشعارات قديمة سابقة
-                // للاتصال الحالي)، وننبّه بعدها فقط إذا كان الإشعار من حساب آخر
-                if (!isInitialBatch && data.actorUid && data.actorUid !== cu.uid) {
-                    _ringBell();
-                    _showNotifToast(notif);
-                    // ── إشعار المتصفح (OS-level) عند غياب المستخدم — كان يُرسَل
-                    // سابقاً فقط لإشعارات الدردشة/المكالمات (_listenChatForNotif)،
-                    // فلا تصل أي إشعارات جرس عامة (مثل "تم حفظ التصحيح") كإشعار
-                    // نظام حتى مع بقاء التبويب مفتوحاً في الخلفية ----
-                    _sendBrowserNotification(notif.title || 'إشعار جديد', notif.body || '', {
-                        icon: '', // تُستخدَم أيقونة MedBox الافتراضية
-                        tag: 'medbox_notif_' + id,
-                        onClick: () => { try { _notifItemClick(id); } catch(_) {} }
-                    });
-                }
-            });
+            snap.docChanges().forEach(change => _processNotifDocChange(change, cu, isInitialBatch));
         }, err => console.warn('[Notif] Firestore notifications listener error', err));
+
+    let directFirst = true;
+    _notifDirectListener = db.collection('notifications')
+        .where('targetUids', 'array-contains', cu.uid)
+        .limit(50)
+        .onSnapshot(snap => {
+            const isInit = directFirst;
+            directFirst = false;
+            snap.docChanges().forEach(change => _processNotifDocChange(change, cu, isInit));
+        }, err => console.warn('[Notif] Direct notifications listener error', err));
 }
 
 // ═══════════════════════════════════════════════════
 //  عرض/إخفاء لوحة الإشعارات
 // ═══════════════════════════════════════════════════
 function toggleNotifPanel() {
-    if (!currentUser) return; // الإشعارات للمستخدمين المسجَّلين فقط
+    if (!currentUser) return;
     const panel = document.getElementById('notifPanel');
     if (!panel) return;
     _notifOpen = !_notifOpen;
     if (_notifOpen) {
+        const bellBtn = document.getElementById('notifBellBtn');
+        if (bellBtn) {
+            const rect = bellBtn.getBoundingClientRect();
+            const topPx = Math.max(54, Math.min(window.innerHeight - 260, Math.round(rect.bottom + 8)));
+            panel.style.top = topPx + 'px';
+        }
         panel.classList.remove('hidden');
+        _hideClearNotifConfirm();
         _renderNotifList();
-        // أغلق اللوحة عند النقر خارجها
+        if (db && currentUser?.uid) {
+            const nowTs = Date.now();
+            _notifUserState.lastSeenAt = nowTs;
+            db.collection('notifUserState').doc(currentUser.uid)
+                .set({ lastSeenAt: nowTs }, { merge: true }).catch(() => {});
+        }
         setTimeout(() => {
             document.addEventListener('mousedown', _closeNotifOnOutside);
         }, 50);
     } else {
         panel.classList.add('hidden');
+        _hideClearNotifConfirm();
         document.removeEventListener('mousedown', _closeNotifOnOutside);
     }
 }
@@ -41272,16 +41439,23 @@ function _renderNotifList() {
 
     // تصفية حسب الفلتر
     const catMap = {
-        program : ['program', 'course', 'exam'],
+        program : ['program', 'course'],
+        exam    : ['exam'],
+        live    : ['live'],
         people  : ['trainer', 'trainee', 'regrequest'],
         message : ['message', 'call'],
         feature : ['feature'],
         all     : null
     };
-    const allowed = catMap[_notifFilter];
-    const filtered = allowed
-        ? _notifItems.filter(n => allowed.includes(n.type))
-        : _notifItems;
+    let filtered;
+    if (_notifFilter === 'unread') {
+        filtered = _notifItems.filter(n => !n.read);
+    } else {
+        const allowed = catMap[_notifFilter];
+        filtered = allowed
+            ? _notifItems.filter(n => allowed.includes(n.type))
+            : _notifItems;
+    }
 
     // عدد غير المقروء
     const unreadCount = _notifItems.filter(n => !n.read).length;
@@ -41312,7 +41486,7 @@ function _renderNotifList() {
         const actionFn  = `onclick="_notifItemClick('${n.id}')"`;
         return `
         <div class="notif-item ${unreadDot}" id="notifItem_${n.id}" ${actionFn}>
-            <div class="notif-icon-wrap notif-icon-${n.type}">
+            <div class="notif-icon-wrap notif-icon-${iconClass || n.type}">
                 <i class="ph ${n.icon || _defaultIcon(n.type)}"></i>
             </div>
             <div class="flex-1 min-w-0">
@@ -41339,9 +41513,9 @@ function escHtml(str) {
 }
 
 function _iconClass(type) {
-    const m = { regrequest:'trainee', program:'program', course:'course', trainee:'trainee', trainer:'trainer',
-                 message:'message', call:'call', feature:'feature', exam:'exam' };
-    return m[type] || '';
+    const m = { regrequest:'regrequest', program:'program', course:'course', trainee:'trainee', trainer:'trainer',
+                 message:'message', call:'call', feature:'feature', exam:'exam', live:'live' };
+    return m[type] || 'program';
 }
 
 // ═══════════════════════════════════════════════════
@@ -41353,11 +41527,10 @@ function _iconClass(type) {
 // ═══════════════════════════════════════════════════
 function _dispatchNotifAction(notif) {
     if (!notif) return;
-    // توافق مع إشعارات قديمة محفوظة محلياً قبل هذا التحديث: كانت تحمل
-    // convId بدون actionType (كانت تعتمد على action_fn المبني على eval).
-    // بما أن convId لا يُخزَّن إلا لإشعارات الرسائل/المكالمات، يكفي وجوده
-    // لاستنتاج نفس السلوك القديم بأمان دون الحاجة لتنفيذ أي كود مخزَّن
-    const actionType = notif.actionType || (notif.convId ? 'openChat' : null);
+    const actionType = notif.actionType
+        || (notif.convId ? 'openChat'
+            : (notif.sessionId || notif.type === 'live' ? 'openLiveSession'
+                : (notif.programKey ? 'openProgram' : null)));
     if (!actionType) return;
     switch (actionType) {
         case 'openChat':
@@ -41366,8 +41539,24 @@ function _dispatchNotifAction(notif) {
         case 'openRegRequests':
             try { if (typeof showRegistrySidebar === 'function') showRegistrySidebar(); activeRegistryCard = 'regrequests'; showRegistrationRequestsView(); } catch(_) {}
             break;
+        case 'openLiveSession':
+            try {
+                if (notif.sessionId && typeof openSessionLobby === 'function') {
+                    openSessionLobby(notif.sessionId);
+                } else if (typeof openLiveSessionsSidebarPanel === 'function') {
+                    openLiveSessionsSidebarPanel();
+                }
+            } catch(_) {}
+            break;
+        case 'openProgram':
+            try {
+                if (notif.programKey && typeof showProgramDetails === 'function') {
+                    showProgramDetails(notif.programKey);
+                }
+            } catch(_) {}
+            break;
         default:
-            break; // نوع إجراء غير معروف — لا تنفيذ تعسفي لأي كود
+            break;
     }
 }
 
@@ -41413,8 +41602,23 @@ function markAllNotifRead() {
 
 // مسح كل الإشعارات "عندي" فقط — يُخفيها من حسابي وحده عبر تسجيلها كمحذوفة
 // في notifUserState الخاصة بي، دون حذف الوثائق المشتركة من Firestore
+function _hideClearNotifConfirm() {
+    const bar = document.getElementById('notifClearConfirmBar');
+    if (bar) bar.classList.add('hidden');
+}
+
 function clearAllNotif() {
-    if (!confirm('هل تريد مسح جميع الإشعارات من عندك؟')) return;
+    if (!_notifItems.length) return;
+    const bar = document.getElementById('notifClearConfirmBar');
+    if (bar) {
+        bar.classList.remove('hidden');
+        return;
+    }
+    _confirmClearAllNotif();
+}
+
+function _confirmClearAllNotif() {
+    _hideClearNotifConfirm();
     const ids = _notifItems.map(n => n.id);
     ids.forEach(id => { _notifUserState.dismissed[id] = true; });
     _notifItems = [];
@@ -41422,6 +41626,7 @@ function clearAllNotif() {
     _renderNotifList();
     _updateNotifBadge();
     _writeNotifUserState('dismissed', ids);
+    showToast?.('تم مسح جميع الإشعارات من قائمتك', 'info');
 }
 
 // ═══════════════════════════════════════════════════
@@ -41443,12 +41648,15 @@ function _updateNotifBadge() {
 //  تأثير رنين الجرس
 // ═══════════════════════════════════════════════════
 function _ringBell() {
+    if (_notifMuted) return;
     const icon = document.getElementById('notifBellIcon');
-    if (!icon) return;
-    icon.classList.remove('notif-bell-ring');
-    void icon.offsetWidth; // reflow لإعادة تشغيل الانيميشن
-    icon.classList.add('notif-bell-ring');
-    setTimeout(() => icon.classList.remove('notif-bell-ring'), 800);
+    if (icon) {
+        icon.classList.remove('notif-bell-ring');
+        void icon.offsetWidth;
+        icon.classList.add('notif-bell-ring');
+        setTimeout(() => icon.classList.remove('notif-bell-ring'), 800);
+    }
+    _playNotifChime();
 }
 
 // ═══════════════════════════════════════════════════
@@ -41469,8 +41677,9 @@ function _showNotifToast(notif) {
         markNotifRead(notif.id);
         el.remove();
     };
+    if (_notifMuted) return;
     el.innerHTML = `
-        <div class="notif-icon-wrap notif-icon-${notif.type} shrink-0" style="width:30px;height:30px;font-size:13px;">
+        <div class="notif-icon-wrap notif-icon-${_iconClass(notif.type)} shrink-0" style="width:30px;height:30px;font-size:13px;">
             <i class="ph ${notif.icon || _defaultIcon(notif.type)}"></i>
         </div>
         <div class="flex-1 min-w-0">
@@ -41585,21 +41794,22 @@ function sendFeatureNotification(title, body) {
     // نحاول الربط بعد تأكد اكتمال التحميل
     window.addEventListener('load', () => {
 
+        const _modalClosedAfter = (id) => {
+            const el = document.getElementById(id);
+            return !el || el.classList.contains('hidden');
+        };
+
         // ─── saveProgramModal ───
         const _origSaveProg = window.saveProgramModal;
         if (typeof _origSaveProg === 'function') {
             window.saveProgramModal = async function() {
-                // قراءة حالة الوضع قبل الاستدعاء
                 const isEdit  = (typeof modalMode !== 'undefined' && modalMode === 'edit');
                 const editKeyBefore = (typeof modalActiveKey !== 'undefined') ? modalActiveKey : null;
                 const keysBefore = (typeof programsData !== 'undefined') ? Object.keys(programsData) : [];
-                const nameAr  = document.getElementById('programNameArInput')?.value?.trim() ||
-                                document.getElementById('progNameAr')?.value?.trim() || '';
-                const nameEn  = document.getElementById('programNameEnInput')?.value?.trim() ||
-                                document.getElementById('progNameEn')?.value?.trim() || '';
+                const nameAr  = document.getElementById('programNameArInput')?.value?.trim() || '';
+                const nameEn  = document.getElementById('programNameEnInput')?.value?.trim() || '';
                 const result  = await _origSaveProg.apply(this, arguments);
-                // البرنامج المعنيّ: مفتاحه عند التعديل معروف مسبقاً، وعند
-                // الإضافة نستنتجه بالفرق بين مفاتيح programsData قبل/بعد الحفظ
+                if (!_modalClosedAfter('programModal')) return result;
                 let programKey = isEdit ? editKeyBefore : null;
                 if (!isEdit && typeof programsData !== 'undefined') {
                     programKey = Object.keys(programsData).find(k => !keysBefore.includes(k)) || null;
@@ -41623,6 +41833,7 @@ function sendFeatureNotification(title, body) {
                                   ? (programsData[progKey].title || programsData[progKey].titleEn || progKey)
                                   : progKey;
                 const result    = await _origSaveCourse.apply(this, arguments);
+                if (!_modalClosedAfter('courseModal')) return result;
                 let courseKey = isEdit ? editCourseKeyBefore : null;
                 if (!isEdit && typeof programsData !== 'undefined' && programsData[progKey]) {
                     const newCourse = (programsData[progKey].courses || []).find(c => !courseKeysBefore.includes(c.key));
@@ -41640,6 +41851,7 @@ function sendFeatureNotification(title, body) {
                 const isEdit = !!(typeof traineeModalEditId !== 'undefined' && traineeModalEditId);
                 const name   = document.getElementById('rtNameAr')?.value?.trim() || '';
                 const result = await _origSaveTrainee.apply(this, arguments);
+                if (!_modalClosedAfter('registryTraineeModal')) return result;
                 _notifOnTraineeSave(isEdit, name);
                 return result;
             };
@@ -41652,6 +41864,7 @@ function sendFeatureNotification(title, body) {
                 const isEdit = !!(typeof trainerModalEditId !== 'undefined' && trainerModalEditId);
                 const name   = document.getElementById('rtrNameAr')?.value?.trim() || '';
                 const result = await _origSaveTrainer.apply(this, arguments);
+                if (!_modalClosedAfter('registryTrainerModal')) return result;
                 _notifOnTrainerSave(isEdit, name);
                 return result;
             };
@@ -41664,6 +41877,7 @@ function sendFeatureNotification(title, body) {
                 const isEdit = (typeof traineeModalMode !== 'undefined' && traineeModalMode === 'edit');
                 const name   = document.getElementById('traineeNameInput')?.value?.trim() || '';
                 const result = await _origSaveTraineeCourse.apply(this, arguments);
+                if (!_modalClosedAfter('traineeModal')) return result;
                 _notifOnTraineeSave(isEdit, name);
                 return result;
             };
@@ -41764,6 +41978,9 @@ window.markNotifRead         = markNotifRead;
 window.dismissNotif          = dismissNotif;
 window.markAllNotifRead      = markAllNotifRead;
 window.clearAllNotif         = clearAllNotif;
+window._confirmClearAllNotif = _confirmClearAllNotif;
+window._hideClearNotifConfirm = _hideClearNotifConfirm;
+window.toggleNotifMute       = toggleNotifMute;
 window.initNotificationSystem = initNotificationSystem;
 window._sendBrowserNotification = _sendBrowserNotification;
 window._updateBrowserNotifBtn   = _updateBrowserNotifBtn;
@@ -41791,7 +42008,13 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                     <span id="notifUnreadCount"
                           class="hidden bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1">
+                    <button onclick="toggleNotifMute()"
+                            id="notifMuteBtn"
+                            class="w-7 h-7 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 transition-colors"
+                            title="كتم صوت وتنبيهات الإشعارات">
+                        <i class="ph ph-speaker-high text-xs"></i>
+                    </button>
                     <button onclick="_requestBrowserNotifPermission().then(()=>_updateBrowserNotifBtn())"
                             id="browserNotifBtn"
                             class="text-[11px] font-semibold px-2 py-1 rounded-lg transition-colors hidden"
@@ -41815,27 +42038,48 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 </div>
             </div>
 
+            <!-- شريط تأكيد مسح الكل داخل اللوحة (بديل confirm) -->
+            <div id="notifClearConfirmBar" class="hidden px-3 py-2 bg-red-50 border-b border-red-100 flex items-center justify-between gap-2 text-[11px]">
+                <span class="font-bold text-red-700">مسح جميع الإشعارات من قائمتك؟</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="_confirmClearAllNotif()" class="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition-colors">نعم، مسح</button>
+                    <button onclick="_hideClearNotifConfirm()" class="px-2 py-1 rounded-lg bg-white text-gray-600 border border-gray-200 font-semibold hover:bg-gray-50 transition-colors">إلغاء</button>
+                </div>
+            </div>
+
             <!-- فلاتر الفئات -->
             <div class="flex items-center gap-1 px-3 py-2 border-b border-white/30 overflow-x-auto"
                  style="scrollbar-width:none;">
                 <button onclick="filterNotif('all')" id="notifFilter_all"
-                    class="notif-filter-btn active shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    class="notif-filter-btn active shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
                     الكل
                 </button>
+                <button onclick="filterNotif('unread')" id="notifFilter_unread"
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    <i class="ph ph-envelope-simple text-[11px]"></i> غير مقروءة
+                </button>
+                <button onclick="filterNotif('exam')" id="notifFilter_exam"
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    <i class="ph ph-exam text-[11px]"></i> الامتحانات
+                </button>
+                <button onclick="filterNotif('live')" id="notifFilter_live"
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    <i class="ph ph-broadcast text-[11px]"></i> الجلسات
+                </button>
                 <button onclick="filterNotif('program')" id="notifFilter_program"
-                    class="notif-filter-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
                     <i class="ph ph-books text-[11px]"></i> البرامج
                 </button>
                 <button onclick="filterNotif('people')" id="notifFilter_people"
-                    class="notif-filter-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
                     <i class="ph ph-users text-[11px]"></i> الأشخاص
                 </button>
                 <button onclick="filterNotif('message')" id="notifFilter_message"
-                    class="notif-filter-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
                     <i class="ph ph-chat-circle text-[11px]"></i> الرسائل
                 </button>
                 <button onclick="filterNotif('feature')" id="notifFilter_feature"
-                    class="notif-filter-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors">
+                    class="notif-filter-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors">
                     <i class="ph ph-sparkle text-[11px]"></i> الميزات
                 </button>
             </div>
@@ -42691,6 +42935,19 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
                 closeNewLiveSessionModal();
                 logActivity('add', 'liveSession', titleAr, docRef.id, `إنشاء جلسة متزامنة${linkedCourseCode ? ' — دورة: ' + linkedCourseCode : ''}`);
+                if (typeof addNotification === 'function') {
+                    addNotification({
+                        type: 'live',
+                        action: 'new',
+                        title: '🔴 بدأت جلسة متزامنة الآن',
+                        body: `${titleAr}${linkedCourseCode ? ' — دورة: ' + linkedCourseCode : ''}`,
+                        icon: 'ph-broadcast',
+                        programKey: sessionPayload.programKey || null,
+                        courseKey: sessionPayload.courseKey || null,
+                        sessionId: docRef.id,
+                        actionType: 'openLiveSession'
+                    });
+                }
                 await joinLiveSessionById(docRef.id);
                 showToast('✅ تم إنشاء وبدء الجلسة المتزامنة', 'success');
             }
@@ -42810,6 +43067,17 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 endedAt:      null
             });
             logActivity('add', 'liveSession', title, docRef.id, 'بدء جلسة متزامنة حرة (غير مرتبطة بدورة)');
+            if (typeof addNotification === 'function') {
+                addNotification({
+                    type: 'live',
+                    action: 'new',
+                    title: '🔴 بدأت جلسة متزامنة الآن',
+                    body: title,
+                    icon: 'ph-broadcast',
+                    sessionId: docRef.id,
+                    actionType: 'openLiveSession'
+                });
+            }
             await joinLiveSessionById(docRef.id);
             showToast('✅ تم بدء الجلسة المتزامنة', 'success');
         } catch (e) {
@@ -43003,6 +43271,19 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 endedAt:      null
             });
             logActivity('add', 'liveSession', item.course.code || item.courseKey, docRef.id, `بدء جلسة متزامنة — دورة: ${item.course.code || item.courseKey} — برنامج: ${item.programTitle}`);
+            if (typeof addNotification === 'function') {
+                addNotification({
+                    type: 'live',
+                    action: 'new',
+                    title: '🔴 بدأت جلسة متزامنة الآن',
+                    body: `دورة: ${item.course.code || item.courseKey}${item.programTitle ? ' — ' + item.programTitle : ''}`,
+                    icon: 'ph-broadcast',
+                    programKey: item.programKey || null,
+                    courseKey: item.courseKey || null,
+                    sessionId: docRef.id,
+                    actionType: 'openLiveSession'
+                });
+            }
             await joinLiveSessionById(docRef.id);
             showToast('✅ تم بدء الجلسة المتزامنة', 'success');
         } catch (e) {
