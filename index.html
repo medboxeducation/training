@@ -36538,15 +36538,16 @@ ${questionsHtml}
     const _AC_MAX_VIOLATIONS = 3;  // الحد الأقصى للمخالفات قبل إنهاء الامتحان
     let   _acViolations      = []; // [ { type, label, timestamp } ]
     let   _acListeners       = {}; // مراجع مستمعات الأحداث لإزالتها عند الانتهاء
-    // أنواع المخالفات
+    // أنواع المخالفات وأسبابها الافتراضية
     const _AC_TYPES = {
         fullscreen_exit : 'الخروج من وضع ملء الشاشة',
-        tab_switch      : 'مغادرة نافذة الامتحان',
-        page_close      : 'محاولة إغلاق الصفحة',
-        face_absent     : 'ابتعاد الوجه عن مجال الكاميرا',
-        gaze_away       : 'تحويل النظر بعيداً عن شاشة الموبايل',
+        tab_switch      : 'مغادرة نافذة الامتحان أو التبديل لتطبيق آخر',
+        page_close      : 'محاولة إغلاق أو تحديث صفحة الامتحان',
+        face_absent     : 'ابتعاد الوجه عن مجال الكاميرا لأكثر من 5 ثوانٍ',
+        gaze_away       : 'تحريك العينين وتحويل النظر بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+        head_turn       : 'لفت الرأس وإدارته بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
         multiple_faces  : 'رصد أكثر من شخص أمام الكاميرا',
-        poor_lighting   : 'ضعف شديد في إضاءة الغرفة',
+        poor_lighting   : 'انخفاض إضاءة الغرفة إلى أقل من 70% لأكثر من 10 ثوانٍ',
         camera_blocked  : 'تغطية أو إيقاف الكاميرا أثناء الامتحان',
     };
 
@@ -36564,6 +36565,7 @@ ${questionsHtml}
         engine: 'canvas',          // 'mediapipe' | 'native' | 'canvas'
         mpLandmarker: null,
         mpLoading: false,
+        lastMpTimestamp: -1,
         nativeDetector: null,
         ambientSensor: null,
         ambientLux: null,
@@ -36572,21 +36574,29 @@ ${questionsHtml}
         lightingLabel: 'جاري الفحص...',
         lightingSum: 0,
         lightingSamples: 0,
-        faceState: 'checking',     // 'ok' | 'gaze_away' | 'face_absent' | 'multiple_faces' | 'camera_blocked' | 'checking'
+        faceState: 'checking',     // 'ok' | 'gaze_away' | 'head_turn' | 'face_absent' | 'multiple_faces' | 'camera_blocked' | 'checking'
         faceLabel: 'جاري التحقق من الوجه...',
         gazeDirection: 'center',
-        issueType: null,
-        issueSince: 0,
-        lastViolationAt: {},       // { type: timestampMs }
+        // مؤقتات مستقلة للوجه/النظر/الرأس ومؤقت مستقل للإضاءة
+        faceIssueGroup: null,      // 'attention_away' | 'face_absent' | 'multiple_faces' | 'camera_blocked'
+        faceIssueType: null,
+        faceIssueReason: '',
+        faceIssueSince: 0,
+        lightIssueSince: 0,
+        // خط الأساس لمعايرة وضع Canvas الاحتياطي عند تمركز الوجه
+        canvasBaseCx: null,
+        canvasBaseCy: null,
+        canvasBaseSkinRatio: null,
+        lastViolationAt: {},       // { key: timestampMs }
         lastLightingToastAt: 0,
         minimized: false,
         gateActive: false,
         gateTimer: null,
     };
 
-    /* تهيئة محرك التعرف على الوجه (مع تدرّج تلقائي لضمان العمل على كل الأجهزة) */
+    /* تهيئة محرك التعرف على الوجه (مع تدرّج تلقائي GPU ثم CPU لضمان العمل على كل الأجهزة والموبايلات) */
     async function _acInitFaceEngine() {
-        // 1) محاولة تحميل MediaPipe FaceLandmarker (الأدق لتتبع اتجاه النظر والحدقة)
+        // 1) محاولة تحميل MediaPipe FaceLandmarker (الأدق لتتبع حركة العينين ودوران الرأس عبر Blendshapes + Iris)
         if (!_acProctor.mpLandmarker && !_acProctor.mpLoading) {
             _acProctor.mpLoading = true;
             try {
@@ -36595,21 +36605,25 @@ ${questionsHtml}
                 const filesetResolver = await FilesetResolver.forVisionTasks(
                     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
                 );
-                _acProctor.mpLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-                    baseOptions: {
-                        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                        delegate: 'GPU'
-                    },
+                const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+                const createOpts = (delegate) => ({
+                    baseOptions: { modelAssetPath, delegate },
                     runningMode: 'VIDEO',
                     numFaces: 2,
-                    minFaceDetectionConfidence: 0.5,
-                    minFacePresenceConfidence: 0.5,
-                    minTrackingConfidence: 0.5,
-                    outputFaceBlendshapes: false
+                    minFaceDetectionConfidence: 0.4,
+                    minFacePresenceConfidence: 0.4,
+                    minTrackingConfidence: 0.4,
+                    outputFaceBlendshapes: true
                 });
+                try {
+                    _acProctor.mpLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, createOpts('GPU'));
+                } catch (gpuErr) {
+                    // كثير من متصفحات الموبايل لا تدعم GPU delegate لـ MediaPipe — ننتقل تلقائياً إلى CPU
+                    _acProctor.mpLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, createOpts('CPU'));
+                }
                 _acProctor.engine = 'mediapipe';
             } catch (e) {
-                // fallback صامت عند عدم توفر WebGL/WASM أو الشبكة
+                // fallback صامت عند عدم توفر WASM أو الشبكة
                 _acProctor.mpLandmarker = null;
             } finally {
                 _acProctor.mpLoading = false;
@@ -36750,27 +36764,42 @@ ${questionsHtml}
         return { score, level, label, meanY, stdDev, darkRatio, brightRatio, needsAlert, sensorMeta };
     }
 
-    /* تحليل الوجه واتجاه النظرات نحو شاشة الموبايل */
+    /* تحليل الوجه وحركة العينين ولفت الرأس نحو شاشة الموبايل */
     async function _acAnalyzeFaceAndGaze(videoEl, imageData, lighting) {
         if (lighting.level === 'blocked') {
             return {
                 state: 'camera_blocked',
                 direction: 'none',
                 label: 'الكاميرا مغطاة أو لا تلتقط صورة واضحة',
+                reason: 'تغطية الكاميرا أو انعدام الإضاءة تماماً أثناء الامتحان',
                 faceCount: 0
             };
         }
 
-        // 1) MediaPipe FaceLandmarker (دقة عالية للوجه + دوران الرأس + اتجاه حدقة العين)
+        // 1) MediaPipe FaceLandmarker (دقة عالية: دوران الرأس + Blendshapes لحركة العينين + نقاط الحدقة)
         if (_acProctor.engine === 'mediapipe' && _acProctor.mpLandmarker) {
             try {
-                const res = _acProctor.mpLandmarker.detectForVideo(videoEl, performance.now());
+                const mpTs = Math.max(_acProctor.lastMpTimestamp + 1, Math.round(performance.now()));
+                _acProctor.lastMpTimestamp = mpTs;
+                const res = _acProctor.mpLandmarker.detectForVideo(videoEl, mpTs);
                 const faces = res?.faceLandmarks || [];
                 if (faces.length === 0) {
-                    return { state: 'face_absent', direction: 'none', label: 'لم يتم رصد الوجه أمام الكاميرا', faceCount: 0 };
+                    return {
+                        state: 'face_absent',
+                        direction: 'none',
+                        label: 'لم يتم رصد الوجه أمام الكاميرا',
+                        reason: 'ابتعاد الوجه عن مجال الكاميرا لأكثر من 5 ثوانٍ',
+                        faceCount: 0
+                    };
                 }
                 if (faces.length > 1) {
-                    return { state: 'multiple_faces', direction: 'multi', label: `تم رصد ${faces.length} وجوه أمام الكاميرا`, faceCount: faces.length };
+                    return {
+                        state: 'multiple_faces',
+                        direction: 'multi',
+                        label: `تم رصد ${faces.length} وجوه أمام الكاميرا`,
+                        reason: `رصد أكثر من شخص (${faces.length} وجوه) أمام الكاميرا أثناء الامتحان`,
+                        faceCount: faces.length
+                    };
                 }
                 const lm = faces[0];
                 const leftCheek = lm[234];
@@ -36784,46 +36813,122 @@ ${questionsHtml}
                 const midX = (leftCheek.x + rightCheek.x) / 2;
                 const midY = (forehead.y + chin.y) / 2;
 
-                // نسبة انحراف الرأس أفقياً (Yaw) وعمودياً (Pitch)
+                // ① فحص دوران/لفت الرأس أفقياً (Yaw) وعمودياً (Pitch)
                 const yawOffset = (noseTip.x - midX) / faceWidth;
                 const pitchOffset = (noseTip.y - midY) / faceHeight;
 
-                // حساب انحراف حدقة العين إن توفرت نقاط الحدقة (468, 473)
-                let irisOffsetX = 0;
-                if (lm[468] && lm[33] && lm[133] && lm[473] && lm[362] && lm[263]) {
-                    const lSpan = Math.max(0.001, Math.abs(lm[133].x - lm[33].x));
-                    const rSpan = Math.max(0.001, Math.abs(lm[263].x - lm[362].x));
-                    const lRatio = (lm[468].x - Math.min(lm[33].x, lm[133].x)) / lSpan;
-                    const rRatio = (lm[473].x - Math.min(lm[362].x, lm[263].x)) / rSpan;
-                    irisOffsetX = ((lRatio + rRatio) / 2) - 0.5;
-                }
-
-                if (Math.abs(yawOffset) > 0.20 || Math.abs(irisOffsetX) > 0.24) {
+                if (Math.abs(yawOffset) > 0.13) {
                     return {
-                        state: 'gaze_away',
-                        direction: yawOffset > 0 ? 'side' : 'side',
-                        label: 'يرجى إبقاء نظرك مباشرة نحو شاشة الموبايل',
+                        state: 'head_turn',
+                        direction: 'side',
+                        label: 'تم رصد لفت الرأس جانباً — انظر مباشرة للشاشة',
+                        reason: 'لفت الرأس وإدارته جانباً بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
                         faceCount: 1
                     };
                 }
-                if (pitchOffset > 0.26 || pitchOffset < -0.22) {
+                if (pitchOffset > 0.21 || pitchOffset < -0.17) {
+                    const isDown = pitchOffset > 0;
                     return {
-                        state: 'gaze_away',
-                        direction: pitchOffset > 0 ? 'down' : 'up',
-                        label: pitchOffset > 0 ? 'تنظر للأسفل — يرجى النظر مباشرة للشاشة' : 'تنظر للأعلى — يرجى النظر مباشرة للشاشة',
+                        state: 'head_turn',
+                        direction: isDown ? 'down' : 'up',
+                        label: isDown ? 'الرأس مائل للأسفل — انظر مباشرة للشاشة' : 'الرأس مائل للأعلى — انظر مباشرة للشاشة',
+                        reason: isDown
+                            ? 'لفت الرأس للأسفل بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ'
+                            : 'لفت الرأس للأعلى بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
                         faceCount: 1
                     };
                 }
                 // تحقق من تمركز الوجه داخل إطار الكاميرا
-                if (noseTip.x < 0.14 || noseTip.x > 0.86 || noseTip.y < 0.14 || noseTip.y > 0.88) {
+                if (noseTip.x < 0.15 || noseTip.x > 0.85 || noseTip.y < 0.14 || noseTip.y > 0.88) {
                     return {
-                        state: 'gaze_away',
+                        state: 'head_turn',
                         direction: 'edge',
                         label: 'الوجه عند طرف الشاشة — يرجى التوسط أمام الكاميرا',
+                        reason: 'إبعاد الوجه والرأس عن منتصف شاشة الموبايل لأكثر من 5 ثوانٍ',
                         faceCount: 1
                     };
                 }
-                return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', faceCount: 1 };
+
+                // ② فحص حركة العينين عبر MediaPipe Face Blendshapes (الأدق لحركة العين دون تحريك الرأس)
+                const blendCats = res?.faceBlendshapes?.[0]?.categories;
+                if (Array.isArray(blendCats) && blendCats.length > 0) {
+                    const bs = {};
+                    for (let i = 0; i < blendCats.length; i++) {
+                        bs[blendCats[i].categoryName] = blendCats[i].score || 0;
+                    }
+                    const lookSide = Math.max(
+                        bs.eyeLookOutLeft || 0, bs.eyeLookInRight || 0,
+                        bs.eyeLookInLeft || 0, bs.eyeLookOutRight || 0
+                    );
+                    const lookUp = Math.max(bs.eyeLookUpLeft || 0, bs.eyeLookUpRight || 0);
+                    const lookDown = Math.max(bs.eyeLookDownLeft || 0, bs.eyeLookDownRight || 0);
+
+                    if (lookSide > 0.42) {
+                        return {
+                            state: 'gaze_away',
+                            direction: 'side',
+                            label: 'تم رصد تحريك العينين جانباً — أعد نظرك للشاشة',
+                            reason: 'تحريك العينين وتحويل النظر جانباً بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                            faceCount: 1
+                        };
+                    }
+                    if (lookUp > 0.48) {
+                        return {
+                            state: 'gaze_away',
+                            direction: 'up',
+                            label: 'تم رصد تحريك العينين للأعلى — أعد نظرك للشاشة',
+                            reason: 'تحريك العينين وتحويل النظر للأعلى بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                            faceCount: 1
+                        };
+                    }
+                    if (lookDown > 0.54) {
+                        return {
+                            state: 'gaze_away',
+                            direction: 'down',
+                            label: 'تم رصد تحريك العينين للأسفل — أعد نظرك للشاشة',
+                            reason: 'تحريك العينين وتحويل النظر للأسفل بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                            faceCount: 1
+                        };
+                    }
+                }
+
+                // ③ فحص إضافي عبر انحراف حدقة العين (Iris Landmarks 468, 473) أفقياً وعمودياً
+                if (lm[468] && lm[33] && lm[133] && lm[473] && lm[362] && lm[263]) {
+                    const lSpanX = Math.max(0.001, Math.abs(lm[133].x - lm[33].x));
+                    const rSpanX = Math.max(0.001, Math.abs(lm[263].x - lm[362].x));
+                    const lRatioX = (lm[468].x - Math.min(lm[33].x, lm[133].x)) / lSpanX;
+                    const rRatioX = (lm[473].x - Math.min(lm[362].x, lm[263].x)) / rSpanX;
+                    const irisOffsetX = ((lRatioX + rRatioX) / 2) - 0.5;
+
+                    if (Math.abs(irisOffsetX) > 0.14) {
+                        return {
+                            state: 'gaze_away',
+                            direction: 'side',
+                            label: 'تم رصد انحراف النظر عن الشاشة — انظر مباشرة للشاشة',
+                            reason: 'تحريك العينين وتحويل النظر بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                            faceCount: 1
+                        };
+                    }
+
+                    if (lm[159] && lm[145] && lm[386] && lm[374]) {
+                        const lSpanY = Math.max(0.001, Math.abs(lm[145].y - lm[159].y));
+                        const rSpanY = Math.max(0.001, Math.abs(lm[374].y - lm[386].y));
+                        const lRatioY = (lm[468].y - Math.min(lm[159].y, lm[145].y)) / lSpanY;
+                        const rRatioY = (lm[473].y - Math.min(lm[386].y, lm[374].y)) / rSpanY;
+                        const irisOffsetY = ((lRatioY + rRatioY) / 2) - 0.5;
+                        if (irisOffsetY < -0.26 || irisOffsetY > 0.30) {
+                            return {
+                                state: 'gaze_away',
+                                direction: irisOffsetY > 0 ? 'down' : 'up',
+                                label: 'تم رصد انحراف النظر عمودياً — انظر مباشرة للشاشة',
+                                reason: 'تحريك العينين وتحويل النظر بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                                faceCount: 1
+                            };
+                        }
+                    }
+                }
+
+                return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', reason: '', faceCount: 1 };
             } catch (e) {
                 // fallback للطبقة التالية عند أي خطأ مؤقت
             }
@@ -36834,20 +36939,38 @@ ${questionsHtml}
             try {
                 const faces = await _acProctor.nativeDetector.detect(videoEl);
                 if (!faces || faces.length === 0) {
-                    return { state: 'face_absent', direction: 'none', label: 'لم يتم رصد الوجه أمام الكاميرا', faceCount: 0 };
+                    return {
+                        state: 'face_absent',
+                        direction: 'none',
+                        label: 'لم يتم رصد الوجه أمام الكاميرا',
+                        reason: 'ابتعاد الوجه عن مجال الكاميرا لأكثر من 5 ثوانٍ',
+                        faceCount: 0
+                    };
                 }
                 if (faces.length > 1) {
-                    return { state: 'multiple_faces', direction: 'multi', label: `تم رصد ${faces.length} وجوه أمام الكاميرا`, faceCount: faces.length };
+                    return {
+                        state: 'multiple_faces',
+                        direction: 'multi',
+                        label: `تم رصد ${faces.length} وجوه أمام الكاميرا`,
+                        reason: `رصد أكثر من شخص (${faces.length} وجوه) أمام الكاميرا أثناء الامتحان`,
+                        faceCount: faces.length
+                    };
                 }
                 const f = faces[0];
                 const vw = videoEl.videoWidth || 320;
                 const vh = videoEl.videoHeight || 240;
                 const cx = (f.boundingBox.x + f.boundingBox.width / 2) / vw;
                 const cy = (f.boundingBox.y + f.boundingBox.height / 2) / vh;
-                if (cx < 0.18 || cx > 0.82 || cy < 0.14 || cy > 0.86) {
-                    return { state: 'gaze_away', direction: 'edge', label: 'يرجى إبقاء وجهك ونظرك مباشرة نحو الشاشة', faceCount: 1 };
+                if (cx < 0.20 || cx > 0.80 || cy < 0.16 || cy > 0.84) {
+                    return {
+                        state: 'head_turn',
+                        direction: 'edge',
+                        label: 'يرجى إبقاء وجهك ونظرك مباشرة نحو الشاشة',
+                        reason: 'لفت الرأس أو إبعاده عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                        faceCount: 1
+                    };
                 }
-                // فحص تناظر العينين/الأنف إن توفرت المعالم
+                // فحص تناظر العينين/الأنف إن توفرت المعالم (عتبة حساسة لالتفات الرأس)
                 if (Array.isArray(f.landmarks) && f.landmarks.length >= 2) {
                     const eyes = f.landmarks.filter(l => l.type === 'eye');
                     const nose = f.landmarks.find(l => l.type === 'nose');
@@ -36857,18 +36980,24 @@ ${questionsHtml}
                         const nx = nose.locations[0].x;
                         const eyeSpan = Math.max(1, Math.abs(ex2 - ex1));
                         const eyeMid = (ex1 + ex2) / 2;
-                        if (Math.abs(nx - eyeMid) / eyeSpan > 0.36) {
-                            return { state: 'gaze_away', direction: 'side', label: 'تم رصد التفات الرأس — انظر مباشرة للشاشة', faceCount: 1 };
+                        if (Math.abs(nx - eyeMid) / eyeSpan > 0.22) {
+                            return {
+                                state: 'head_turn',
+                                direction: 'side',
+                                label: 'تم رصد لفت الرأس — انظر مباشرة للشاشة',
+                                reason: 'لفت الرأس وإدارته بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                                faceCount: 1
+                            };
                         }
                     }
                 }
-                return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', faceCount: 1 };
+                return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', reason: '', faceCount: 1 };
             } catch (e) {
                 // fallback إلى Canvas
             }
         }
 
-        // 3) Canvas YCbCr Skin-Tone & Symmetry Centroid Fallback (يعمل دائماً على كل الأجهزة)
+        // 3) Canvas YCbCr Skin-Tone & Baseline Shift Fallback (يعمل دائماً على كل الأجهزة)
         const w = imageData.width;
         const h = imageData.height;
         const data = imageData.data;
@@ -36900,14 +37029,40 @@ ${questionsHtml}
         const centerRatio = centerSkin / totalPx;
 
         if (skinRatio < 0.025 || centerRatio < 0.015) {
-            return { state: 'face_absent', direction: 'none', label: 'لم يتم رصد الوجه أمام الكاميرا', faceCount: 0 };
+            return {
+                state: 'face_absent',
+                direction: 'none',
+                label: 'لم يتم رصد الوجه أمام الكاميرا',
+                reason: 'ابتعاد الوجه عن مجال الكاميرا لأكثر من 5 ثوانٍ',
+                faceCount: 0
+            };
         }
         const cx = (sumX / skinCount) / w;
         const cy = (sumY / skinCount) / h;
-        if (cx < 0.22 || cx > 0.78 || cy < 0.16 || cy > 0.84) {
-            return { state: 'gaze_away', direction: 'side', label: 'يرجى إبقاء وجهك ونظرك في منتصف الشاشة', faceCount: 1 };
+
+        // معايرة خط الأساس أثناء بوابة الفحص أو أول إطار متمركز
+        if (_acProctor.canvasBaseCx === null && cx >= 0.30 && cx <= 0.70 && cy >= 0.22 && cy <= 0.78) {
+            _acProctor.canvasBaseCx = cx;
+            _acProctor.canvasBaseCy = cy;
+            _acProctor.canvasBaseSkinRatio = skinRatio;
         }
-        return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', faceCount: 1 };
+
+        const shiftedFromBase = _acProctor.canvasBaseCx !== null && (
+            Math.abs(cx - _acProctor.canvasBaseCx) > 0.11 ||
+            Math.abs(cy - _acProctor.canvasBaseCy) > 0.13 ||
+            (_acProctor.canvasBaseSkinRatio && skinRatio < _acProctor.canvasBaseSkinRatio * 0.55)
+        );
+
+        if (cx < 0.25 || cx > 0.75 || cy < 0.18 || cy > 0.82 || shiftedFromBase) {
+            return {
+                state: 'head_turn',
+                direction: 'side',
+                label: 'تم رصد التفات الرأس أو انحراف الوجه — انظر مباشرة للشاشة',
+                reason: 'لفت الرأس أو تحويل الوجه بعيداً عن شاشة الموبايل لأكثر من 5 ثوانٍ',
+                faceCount: 1
+            };
+        }
+        return { state: 'ok', direction: 'center', label: 'الوجه والنظر باتجاه الشاشة ✓', reason: '', faceCount: 1 };
     }
 
     /* إيقاف وتنظيف كامل لمحرك مراقبة الكاميرا والإضاءة */
@@ -36922,15 +37077,22 @@ ${questionsHtml}
             _acProctor.stream = null;
         }
         _acProctor.videoEl = null;
-        _acProctor.issueType = null;
-        _acProctor.issueSince = 0;
+        _acProctor.faceIssueGroup = null;
+        _acProctor.faceIssueType = null;
+        _acProctor.faceIssueReason = '';
+        _acProctor.faceIssueSince = 0;
+        _acProctor.lightIssueSince = 0;
+        _acProctor.canvasBaseCx = null;
+        _acProctor.canvasBaseCy = null;
+        _acProctor.canvasBaseSkinRatio = null;
         document.getElementById('acProctorPip')?.remove();
         document.getElementById('acLightingAlertBar')?.remove();
         document.getElementById('examProctorGateModal')?.remove();
+        document.getElementById('examRulesOnlyModal')?.remove();
     }
 
     /* إظهار/تحديث تنبيه جودة الإضاءة أو اتجاه النظر أثناء الامتحان */
-    function _acShowProctorLiveAlert(type, message, countdownSec) {
+    function _acShowProctorLiveAlert(type, message, countdownSec, secondaryMsg) {
         let bar = document.getElementById('acLightingAlertBar');
         if (!type) {
             if (bar) bar.remove();
@@ -36941,9 +37103,9 @@ ${questionsHtml}
             bar.id = 'acLightingAlertBar';
             bar.style.cssText = `
                 position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99998;
-                max-width:520px;width:calc(100% - 24px);padding:12px 16px;border-radius:16px;
+                max-width:540px;width:calc(100% - 24px);padding:12px 16px;border-radius:16px;
                 color:#fff;font-family:inherit;font-size:13px;font-weight:700;direction:rtl;
-                display:flex;align-items:center;justify-content:space-between;gap:10px;
+                display:flex;flex-direction:column;gap:6px;
                 box-shadow:0 10px 30px rgba(0,0,0,0.28);backdrop-filter:blur(8px);
                 transition:all 0.25s ease;
             `;
@@ -36955,22 +37117,37 @@ ${questionsHtml}
             : 'linear-gradient(135deg,#dc2626,#991b1b)';
         const icon = isLighting ? 'ph-sun-dim' : (type === 'multiple_faces' ? 'ph-users-three' : 'ph-eye-slash');
         bar.innerHTML = `
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                <i class="ph ${icon}" style="font-size:20px;flex-shrink:0;"></i>
-                <span style="line-height:1.45;">${message}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                    <i class="ph ${icon}" style="font-size:20px;flex-shrink:0;"></i>
+                    <span style="line-height:1.45;">${message}</span>
+                </div>
+                ${typeof countdownSec === 'number' && countdownSec > 0
+                    ? `<span style="background:rgba(0,0,0,0.28);padding:4px 10px;border-radius:99px;font-size:12px;font-family:monospace;flex-shrink:0;">${countdownSec}ث</span>`
+                    : ''}
             </div>
-            ${typeof countdownSec === 'number' && countdownSec > 0
-                ? `<span style="background:rgba(0,0,0,0.28);padding:4px 10px;border-radius:99px;font-size:12px;font-family:monospace;flex-shrink:0;">${countdownSec}ث</span>`
-                : ''}
+            ${secondaryMsg ? `<div style="font-size:11.5px;background:rgba(0,0,0,0.22);padding:5px 10px;border-radius:10px;line-height:1.4;">${secondaryMsg}</div>` : ''}
         `;
     }
 
-    /* تبديل تصغير/تكبير نافذة الكاميرا العائمة أثناء الامتحان */
+    /* تبديل تصغير/تكبير نافذة الكاميرا العائمة أثناء الامتحان (بدون display:none حتى لا يتوقف بث الفيديو على الموبايل) */
     function _acToggleProctorPip() {
         _acProctor.minimized = !_acProctor.minimized;
         const body = document.getElementById('acProctorPipBody');
         const btnIcon = document.getElementById('acProctorPipToggleIcon');
-        if (body) body.style.display = _acProctor.minimized ? 'none' : 'block';
+        if (body) {
+            if (_acProctor.minimized) {
+                body.style.height = '1px';
+                body.style.opacity = '0.01';
+                body.style.overflow = 'hidden';
+                body.style.pointerEvents = 'none';
+            } else {
+                body.style.height = '';
+                body.style.opacity = '';
+                body.style.overflow = '';
+                body.style.pointerEvents = '';
+            }
+        }
         if (btnIcon) btnIcon.className = _acProctor.minimized ? 'ph ph-arrows-out-simple' : 'ph ph-minus';
     }
 
@@ -37041,7 +37218,7 @@ ${questionsHtml}
         }
     }
 
-    /* بدء المراقبة المستمرة للوجه والنظرات وجودة الإضاءة أثناء الامتحان */
+    /* بدء المراقبة المستمرة للوجه وحركة العينين ولفت الرأس وجودة الإضاءة أثناء الامتحان */
     async function _acStartCameraMonitoring(stream) {
         if (!stream) return;
         _acProctor.stream = stream;
@@ -37049,17 +37226,21 @@ ${questionsHtml}
         _acProctor.minimized = false;
         _acProctor.lightingSum = 0;
         _acProctor.lightingSamples = 0;
-        _acProctor.issueType = null;
-        _acProctor.issueSince = 0;
+        _acProctor.faceIssueGroup = null;
+        _acProctor.faceIssueType = null;
+        _acProctor.faceIssueReason = '';
+        _acProctor.faceIssueSince = 0;
+        _acProctor.lightIssueSince = 0;
         _acProctor.lastViolationAt = {};
 
         _acMountProctorPip(stream);
         _acStartAmbientSensor();
         _acInitFaceEngine().catch(() => {});
 
-        const GRACE_MS = 3200;       // مهلة 3.2 ثانية قبل تسجيل مخالفة رسمية
-        const LIGHTING_GRACE_MS = 5500; // مهلة 5.5 ثانية لتحسين إضاءة الغرفة
-        const COOLDOWN_MS = 14000;   // فاصل 14 ثانية بين مخالفتين من نفس النوع
+        const GAZE_HEAD_GRACE_MS = 5000;   // أكثر من 5 ثوانٍ لتحريك العينين أو لفت الرأس أو ابتعاد الوجه -> محاولة غش
+        const LIGHTING_GRACE_MS  = 10000;  // أكثر من 10 ثوانٍ لانخفاض الإضاءة تحت 70% -> محاولة غش
+        const LIGHTING_MIN_SCORE = 70;     // الحد الأدنى المقبول للإضاءة (70%)
+        const COOLDOWN_MS        = 12000;  // فاصل زمني بين مخالفتين متتاليتين من نفس النوع
 
         if (_acProctor.loopTimer) clearInterval(_acProctor.loopTimer);
         _acProctor.loopTimer = setInterval(async () => {
@@ -37081,7 +37262,7 @@ ${questionsHtml}
                 _acProctor.lightingSum += light.score;
                 _acProctor.lightingSamples++;
 
-                // 2) فحص الوجه واتجاه النظرات نحو الشاشة
+                // 2) فحص الوجه وحركة العينين ولفت الرأس نحو الشاشة
                 const face = await _acAnalyzeFaceAndGaze(v, imgData, light);
                 _acProctor.faceState = face.state;
                 _acProctor.faceLabel = face.label;
@@ -37098,9 +37279,9 @@ ${questionsHtml}
                 const headerFace = document.getElementById('acHeaderFaceBadge');
 
                 const isFaceOk = face.state === 'ok';
-                const isLightBad = light.level === 'dark' || light.level === 'blocked' || light.level === 'low';
-                const lightColor = light.score >= 70 ? '#10b981' : (light.score >= 45 ? '#f59e0b' : '#ef4444');
-                const borderColor = !isFaceOk ? '#ef4444' : (isLightBad ? '#f59e0b' : '#10b981');
+                const isLightBelowMin = light.score < LIGHTING_MIN_SCORE;
+                const lightColor = !isLightBelowMin ? '#10b981' : (light.score >= 45 ? '#f59e0b' : '#ef4444');
+                const borderColor = !isFaceOk ? '#ef4444' : (isLightBelowMin ? '#f59e0b' : '#10b981');
 
                 if (pip) pip.style.borderColor = borderColor;
                 if (guide) guide.style.borderColor = isFaceOk ? 'rgba(16,185,129,0.8)' : 'rgba(239,68,68,0.9)';
@@ -37117,81 +37298,145 @@ ${questionsHtml}
                     lightBar.style.background = lightColor;
                 }
                 if (lightText) {
-                    lightText.textContent = light.label;
-                    lightText.style.color = isLightBad ? '#fcd34d' : '#94a3b8';
+                    lightText.textContent = isLightBelowMin
+                        ? `الإضاءة ${light.score}% (أقل من 70%) — ارفع الإضاءة فوراً`
+                        : light.label;
+                    lightText.style.color = isLightBelowMin ? '#fcd34d' : '#94a3b8';
                 }
                 if (headerLight) {
                     headerLight.textContent = `إضاءة ${light.score}%`;
-                    headerLight.style.color = light.score >= 70 ? '#047857' : (light.score >= 45 ? '#b45309' : '#b91c1c');
+                    headerLight.style.color = !isLightBelowMin ? '#047857' : (light.score >= 45 ? '#b45309' : '#b91c1c');
                 }
                 if (headerFace) {
                     headerFace.textContent = isFaceOk ? 'النظر للشاشة ✓' : 'تنبيه الكاميرا!';
                     headerFace.style.color = isFaceOk ? '#047857' : '#b91c1c';
                 }
 
-                // 3) تقييم المخالفات مع مهلة سماح (Debounce)
-                let currentIssue = null;
-                let alertMsg = '';
-                let graceNeeded = GRACE_MS;
+                const now = Date.now();
+
+                // 3) المؤقت الأول (مستقل): تتبع العينين ولفت الرأس ووجود الوجه (> 5 ثوانٍ)
+                let faceGroup = null;
+                let faceType = null;
+                let faceReason = '';
+                let faceAlertMsg = '';
 
                 if (face.state === 'camera_blocked') {
-                    currentIssue = 'camera_blocked';
-                    alertMsg = 'الكاميرا مغطاة أو الغرفة مظلمة تماماً — يرجى إزالة العائق والتواجد في غرفة ذات إضاءة جيدة!';
+                    faceGroup = 'camera_blocked';
+                    faceType = 'camera_blocked';
+                    faceReason = face.reason || _AC_TYPES.camera_blocked;
+                    faceAlertMsg = 'الكاميرا مغطاة أو الغرفة مظلمة تماماً — أزل العائق فوراً قبل تسجيل محاولة غش!';
                 } else if (face.state === 'multiple_faces') {
-                    currentIssue = 'multiple_faces';
-                    alertMsg = 'تم رصد أكثر من وجه أمام الكاميرا — يجب أن يكون الطالب بمفرده أثناء الامتحان!';
+                    faceGroup = 'multiple_faces';
+                    faceType = 'multiple_faces';
+                    faceReason = face.reason || _AC_TYPES.multiple_faces;
+                    faceAlertMsg = 'تم رصد أكثر من شخص أمام الكاميرا — يجب أن تكون بمفردك أثناء الامتحان!';
                 } else if (face.state === 'face_absent') {
-                    currentIssue = 'face_absent';
-                    alertMsg = 'لم يتم رصد وجهك — يرجى البقاء أمام كاميرا الموبايل مباشرة!';
+                    faceGroup = 'face_absent';
+                    faceType = 'face_absent';
+                    faceReason = face.reason || _AC_TYPES.face_absent;
+                    faceAlertMsg = 'لم يتم رصد وجهك أمام الكاميرا — أعد وجهك للشاشة خلال المهلة!';
+                } else if (face.state === 'head_turn') {
+                    faceGroup = 'attention_away';
+                    faceType = 'head_turn';
+                    faceReason = face.reason || _AC_TYPES.head_turn;
+                    faceAlertMsg = 'تنبيه: تم رصد لفت الرأس عن شاشة الموبايل — انظر مباشرة للشاشة!';
                 } else if (face.state === 'gaze_away') {
-                    currentIssue = 'gaze_away';
-                    alertMsg = 'تنبيه: يرجى إبقاء نظراتك موجّهة مباشرة نحو شاشة الموبايل!';
-                } else if (light.level === 'dark') {
-                    currentIssue = 'poor_lighting';
-                    alertMsg = 'تنبيه الإضاءة: الغرفة معتمة جداً — يرجى الانتقال فوراً إلى غرفة ذات إضاءة جيدة!';
-                    graceNeeded = LIGHTING_GRACE_MS;
-                } else if (light.level === 'low' || light.level === 'overexposed') {
-                    // تنبيه إرشادي بدون تسجيل مخالفة فورية للإضاءة المتوسطة/المنخفضة قليلاً
-                    const now = Date.now();
-                    if (now - _acProctor.lastLightingToastAt > 12000) {
-                        _acProctor.lastLightingToastAt = now;
-                        _acShowProctorLiveAlert('poor_lighting', 'تنبيه الإضاءة: يرجى التواجد في غرفة ذات إضاءة جيدة لضمان دقة تتبع الوجه.', 0);
-                        setTimeout(() => {
-                            if (!_acProctor.issueType) _acShowProctorLiveAlert(null);
-                        }, 4500);
-                    }
+                    faceGroup = 'attention_away';
+                    faceType = 'gaze_away';
+                    faceReason = face.reason || _AC_TYPES.gaze_away;
+                    faceAlertMsg = 'تنبيه: تم رصد تحريك العينين بعيداً عن شاشة الموبايل — أعد نظرك للشاشة!';
                 }
 
-                if (currentIssue) {
-                    const now = Date.now();
-                    if (_acProctor.issueType !== currentIssue) {
-                        _acProctor.issueType = currentIssue;
-                        _acProctor.issueSince = now;
+                let faceRemSec = 0;
+                if (faceGroup) {
+                    if (_acProctor.faceIssueGroup !== faceGroup) {
+                        _acProctor.faceIssueGroup = faceGroup;
+                        _acProctor.faceIssueSince = now;
                     }
-                    const elapsed = now - _acProctor.issueSince;
-                    const remSec = Math.max(0, Math.ceil((graceNeeded - elapsed) / 1000));
-                    _acShowProctorLiveAlert(currentIssue, alertMsg, remSec);
+                    _acProctor.faceIssueType = faceType;
+                    _acProctor.faceIssueReason = faceReason;
+                    const faceElapsed = now - _acProctor.faceIssueSince;
+                    faceRemSec = Math.max(0, Math.ceil((GAZE_HEAD_GRACE_MS - faceElapsed) / 1000));
 
-                    if (elapsed >= graceNeeded) {
-                        const lastAt = _acProctor.lastViolationAt[currentIssue] || 0;
+                    if (faceElapsed > GAZE_HEAD_GRACE_MS) {
+                        const lastAt = _acProctor.lastViolationAt[faceGroup] || 0;
                         if (now - lastAt >= COOLDOWN_MS) {
-                            _acProctor.lastViolationAt[currentIssue] = now;
-                            _acProctor.issueSince = now;
-                            _acRegisterViolation(currentIssue);
+                            _acProctor.lastViolationAt[faceGroup] = now;
+                            _acProctor.faceIssueSince = now;
+                            _acRegisterViolation(faceType, faceReason);
                         }
                     }
                 } else {
-                    if (_acProctor.issueType) {
-                        _acProctor.issueType = null;
-                        _acProctor.issueSince = 0;
-                        _acShowProctorLiveAlert(null);
+                    _acProctor.faceIssueGroup = null;
+                    _acProctor.faceIssueType = null;
+                    _acProctor.faceIssueReason = '';
+                    _acProctor.faceIssueSince = 0;
+                }
+
+                // 4) المؤقت الثاني (مستقل): انخفاض الإضاءة تحت 70% لأكثر من 10 ثوانٍ
+                let lightAlertMsg = '';
+                let lightRemSec = 0;
+                if (isLightBelowMin && face.state !== 'camera_blocked') {
+                    if (!_acProctor.lightIssueSince) {
+                        _acProctor.lightIssueSince = now;
                     }
+                    const lightElapsed = now - _acProctor.lightIssueSince;
+                    lightRemSec = Math.max(0, Math.ceil((LIGHTING_GRACE_MS - lightElapsed) / 1000));
+                    lightAlertMsg = `تنبيه الإضاءة (${light.score}%): الإضاءة أقل من 70% — ارفع الإضاءة قبل تسجيل محاولة غش!`;
+
+                    if (lightElapsed > LIGHTING_GRACE_MS) {
+                        const lastAt = _acProctor.lastViolationAt.poor_lighting || 0;
+                        if (now - lastAt >= COOLDOWN_MS) {
+                            _acProctor.lastViolationAt.poor_lighting = now;
+                            _acProctor.lightIssueSince = now;
+                            const lightReason = `انخفاض إضاءة الغرفة إلى ${light.score}% (أقل من 70%) لمدة تزيد عن 10 ثوانٍ`;
+                            _acRegisterViolation('poor_lighting', lightReason);
+                        }
+                    }
+                } else {
+                    _acProctor.lightIssueSince = 0;
+                }
+
+                // 5) عرض شريط التنبيه الحي مع العد التنازلي
+                if (faceGroup && lightAlertMsg) {
+                    _acShowProctorLiveAlert(faceType, faceAlertMsg, faceRemSec, `${lightAlertMsg} (${lightRemSec}ث)`);
+                } else if (faceGroup) {
+                    _acShowProctorLiveAlert(faceType, faceAlertMsg, faceRemSec);
+                } else if (lightAlertMsg) {
+                    _acShowProctorLiveAlert('poor_lighting', lightAlertMsg, lightRemSec);
+                } else {
+                    _acShowProctorLiveAlert(null);
                 }
             } catch (e) {}
-        }, 850);
+        }, 500);
     }
 
-    /* بوابة التحقق من الكاميرا والوجه وجودة الإضاءة قبل بدء الامتحان */
+    /* بناء بطاقة جميع تعليمات وضوابط الامتحان وشروط تسجيل محاولات الغش */
+    function _acBuildExamRulesHtml(requireCamera) {
+        const camRules = requireCamera ? `
+            <li style="margin-bottom:5px;"><strong>حركة العينين وتحويل النظر:</strong> يُمنع تحريك العينين أو تحويل النظر بعيداً عن شاشة الموبايل؛ استمرار ذلك لأكثر من <strong>5 ثوانٍ</strong> يُسجَّل فوراً كـ <strong>محاولة غش</strong> مع كتابة السبب.</li>
+            <li style="margin-bottom:5px;"><strong>لفت الرأس وإدارته:</strong> يُمنع لفت الرأس أو إمالته بعيداً عن شاشة الموبايل (يميناً، يساراً، للأعلى أو للأسفل)؛ استمرار ذلك لأكثر من <strong>5 ثوانٍ</strong> يُسجَّل كـ <strong>محاولة غش</strong> مع كتابة السبب.</li>
+            <li style="margin-bottom:5px;"><strong>مستوى إضاءة الغرفة (70% فأكثر):</strong> يجب التواجد في غرفة ذات إضاءة لا تقل عن <strong>70%</strong>؛ تخفيض الإضاءة إلى أقل من <strong>70%</strong> لمدة تزيد عن <strong>10 ثوانٍ</strong> يُسجَّل كـ <strong>محاولة غش</strong> مع كتابة السبب.</li>
+            <li style="margin-bottom:5px;"><strong>ثبات الوجه والكاميرا:</strong> يُمنع ابتعاد الوجه عن مجال الكاميرا لأكثر من <strong>5 ثوانٍ</strong>، أو تغطية الكاميرا أو إيقافها أثناء الامتحان.</li>
+            <li style="margin-bottom:5px;"><strong>الخصوصية والتفرّد:</strong> يجب أن يكون الطالب بمفرده أمام الكاميرا؛ رصد <strong>أكثر من شخص</strong> يُسجَّل كـ <strong>محاولة غش</strong>.</li>
+        ` : '';
+        return `
+            <div style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1.5px solid #f59e0b;border-radius:14px;padding:12px 14px;margin-bottom:14px;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                    <i class="ph ph-shield-warning" style="color:#d97706;font-size:20px;flex-shrink:0;"></i>
+                    <strong style="font-size:13px;color:#92400e;">تعليمات وضوابط الامتحان الإلكتروني (حالات تسجيل محاولة الغش):</strong>
+                </div>
+                <ul style="margin:0;padding:0 18px 0 0;font-size:11.5px;color:#78350f;line-height:1.65;">
+                    ${camRules}
+                    <li style="margin-bottom:5px;"><strong>وضع ملء الشاشة (Fullscreen):</strong> يُمنع الخروج من وضع ملء الشاشة طوال مدة الامتحان.</li>
+                    <li style="margin-bottom:5px;"><strong>مغادرة نافذة الامتحان:</strong> يُمنع تبديل التبويب أو فتح تطبيق آخر أو تصغير المتصفح، كما يُمنع محاولة إغلاق أو تحديث الصفحة.</li>
+                    <li style="margin-bottom:0;"><strong>الحد الأقصى للمخالفات والعقوبة:</strong> الحد الأقصى هو <strong>${_AC_MAX_VIOLATIONS} مخالفات</strong>؛ عند بلوغها يُنهى الامتحان تلقائياً <strong>بعلامة صفر</strong> وتُحفظ جميع المخالفات مع أسبابها وأوقاتها في سجل الطالب.</li>
+                </ul>
+            </div>
+        `;
+    }
+
+    /* بوابة التحقق من الكاميرا والوجه وجودة الإضاءة وتعليمات الامتحان قبل البدء */
     function _openExamProctorGate(pk, ck, exam) {
         _acProctorStop(false);
         _acProctor.gateActive = true;
@@ -37201,19 +37446,19 @@ ${questionsHtml}
         modal.dir = 'rtl';
         modal.style.cssText = `
             position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.78);
-            backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;
+            backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;
             padding:14px;overflow-y:auto;font-family:inherit;
         `;
         modal.innerHTML = `
-            <div style="background:#ffffff;border-radius:24px;max-width:480px;width:100%;padding:22px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.28);border:1px solid rgba(7,144,172,0.18);">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
+            <div style="background:#ffffff;border-radius:24px;max-width:520px;width:100%;margin:auto;padding:20px 18px;box-shadow:0 24px 64px rgba(0,0,0,0.28);border:1px solid rgba(7,144,172,0.18);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <div style="width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">
                             <i class="ph ph-video-camera"></i>
                         </div>
                         <div>
-                            <h3 style="margin:0;font-size:16px;font-weight:900;color:#0f172a;">التحقق من الكاميرا والإضاءة</h3>
-                            <p style="margin:2px 0 0;font-size:11px;color:#64748b;">خطوة إلزامية لمنع الغش قبل بدء الامتحان</p>
+                            <h3 style="margin:0;font-size:16px;font-weight:900;color:#0f172a;">تعليمات الامتحان والتحقق من الكاميرا والإضاءة</h3>
+                            <p style="margin:2px 0 0;font-size:11px;color:#64748b;">يرجى قراءة الضوابط كاملة وإتمام الفحص قبل البدء</p>
                         </div>
                     </div>
                     <button type="button" id="acGateCloseBtn" style="background:#f1f5f9;color:#475569;border:none;border-radius:10px;width:32px;height:32px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;">
@@ -37221,15 +37466,8 @@ ${questionsHtml}
                     </button>
                 </div>
 
-                <!-- تنبيه الإضاءة وتوجيه النظر -->
-                <div style="background:linear-gradient(135deg,#fffbeb,#fef3c7);border:1.5px solid #f59e0b;border-radius:14px;padding:11px 13px;margin-bottom:14px;display:flex;align-items:flex-start;gap:10px;">
-                    <i class="ph ph-sun" style="color:#d97706;font-size:22px;flex-shrink:0;margin-top:1px;"></i>
-                    <div style="font-size:12px;color:#78350f;line-height:1.6;">
-                        <strong style="display:block;margin-bottom:2px;color:#92400e;">تعليمات المراقبة الذكية:</strong>
-                        • يرجى التواجد في <strong>غرفة ذات إضاءة جيدة وواضحة</strong> أمام الوجه.<br>
-                        • يجب أن تبقى <strong>نظراتك ووجهك موجّهَين مباشرة نحو شاشة الموبايل</strong> طوال الامتحان.
-                    </div>
-                </div>
+                <!-- جميع تعليمات وضوابط الامتحان -->
+                ${_acBuildExamRulesHtml(true)}
 
                 <!-- معاينة الكاميرا الحية -->
                 <div style="position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:#0f172a;margin-bottom:14px;border:3px solid #cbd5e1;" id="acGateVideoWrap">
@@ -37267,9 +37505,15 @@ ${questionsHtml}
                     </div>
                 </div>
 
-                <p id="acGateReadinessHint" style="margin:0 0 12px;font-size:11.5px;font-weight:700;color:#b45309;text-align:center;min-height:18px;">
-                    يرجى السماح بالكاميرا والنظر مباشرة للشاشة في غرفة مضاءة جيداً
+                <p id="acGateReadinessHint" style="margin:0 0 10px;font-size:11.5px;font-weight:700;color:#b45309;text-align:center;min-height:18px;">
+                    يرجى السماح بالكاميرا والنظر مباشرة للشاشة في غرفة مضاءة بنسبة 70% على الأقل
                 </p>
+
+                <!-- إقرار قراءة التعليمات والضوابط -->
+                <label style="display:flex;align-items:flex-start;gap:8px;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:12px;cursor:pointer;font-size:12px;color:#1e293b;font-weight:700;line-height:1.5;">
+                    <input type="checkbox" id="acGateAgreeRules" style="margin-top:3px;width:16px;height:16px;accent-color:#0790AC;flex-shrink:0;cursor:pointer;">
+                    <span>أقرّ بأنني قرأت وفهمت جميع تعليمات وضوابط الامتحان وأوافق على تسجيل أي مخالفة كمحاولة غش.</span>
+                </label>
 
                 <div style="display:flex;gap:10px;">
                     <button type="button" id="acGateCancelBtn" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#475569;font-weight:800;font-size:13px;cursor:pointer;">
@@ -37344,9 +37588,10 @@ ${questionsHtml}
                         const hintEl = document.getElementById('acGateReadinessHint');
 
                         const faceOk = face.state === 'ok';
+                        const lightStrong = light.score >= 70;
                         const lightOk = light.level !== 'dark' && light.level !== 'blocked';
-                        const lightStrong = light.level === 'good' || light.level === 'excellent';
                         const lightColor = lightStrong ? '#10b981' : (lightOk ? '#f59e0b' : '#ef4444');
+                        const agreed = !!document.getElementById('acGateAgreeRules')?.checked;
 
                         if (faceEl) {
                             faceEl.textContent = face.label;
@@ -37361,26 +37606,31 @@ ${questionsHtml}
                             lightBarEl.style.background = lightColor;
                         }
                         if (lightStEl) {
-                            lightStEl.textContent = light.label + (light.sensorMeta ? ` (${light.sensorMeta})` : '');
+                            lightStEl.textContent = (lightStrong ? light.label : `أقل من 70% — ${light.label}`) + (light.sensorMeta ? ` (${light.sensorMeta})` : '');
                             lightStEl.style.color = lightStrong ? '#059669' : (lightOk ? '#b45309' : '#dc2626');
                         }
                         if (ovalEl) ovalEl.style.borderColor = faceOk ? '#10b981' : '#ef4444';
-                        if (wrapEl) wrapEl.style.borderColor = (faceOk && lightOk) ? '#10b981' : '#f59e0b';
+                        if (wrapEl) wrapEl.style.borderColor = (faceOk && lightStrong) ? '#10b981' : '#f59e0b';
 
-                        const canStart = faceOk && lightOk;
+                        const canStart = faceOk && lightOk && agreed;
                         startBtn.disabled = !canStart;
                         startBtn.style.opacity = canStart ? '1' : '0.5';
                         startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
 
                         if (hintEl) {
-                            if (canStart && lightStrong) {
-                                hintEl.textContent = '✓ الكاميرا وإضاءة الغرفة ممتازتان — يمكنك بدء الامتحان الآن';
+                            if (faceOk && lightStrong && agreed) {
+                                hintEl.textContent = '✓ الكاميرا والإضاءة (≥ 70%) جاهزتان — يمكنك بدء الامتحان الآن';
                                 hintEl.style.color = '#059669';
-                            } else if (canStart) {
-                                hintEl.textContent = '⚠ الإضاءة مقبولة لكن يُنصح بالانتقال لغرفة أكثر إضاءة قبل البدء';
+                            } else if (faceOk && lightOk && !agreed) {
+                                hintEl.textContent = lightStrong
+                                    ? '✓ الفحص جاهز — يرجى تحديد مربع الموافقة على التعليمات والضوابط أعلاه للبدء'
+                                    : `⚠ الإضاءة (${light.score}%) أقل من 70% — يُنصح برفعها قبل البدء، ثم الموافقة على التعليمات`;
+                                hintEl.style.color = '#b45309';
+                            } else if (canStart && !lightStrong) {
+                                hintEl.textContent = `⚠ الإضاءة (${light.score}%) أقل من 70% — استمرارها تحت 70% لأكثر من 10 ثوانٍ أثناء الامتحان يُسجَّل كمحاولة غش`;
                                 hintEl.style.color = '#b45309';
                             } else if (!lightOk) {
-                                hintEl.textContent = '⚠ إضاءة الغرفة معتمة جداً — يرجى تشغيل الإضاءة أو الانتقال لغرفة مضاءة جيداً';
+                                hintEl.textContent = '⚠ إضاءة الغرفة معتمة جداً — يرجى تشغيل الإضاءة (70% فأكثر) قبل البدء';
                                 hintEl.style.color = '#dc2626';
                             } else {
                                 hintEl.textContent = '⚠ يرجى وضع وجهك داخل الإطار والنظر مباشرة نحو شاشة الموبايل';
@@ -37408,6 +37658,67 @@ ${questionsHtml}
         initCamera();
     }
 
+    /* نافذة تعليمات وضوابط الامتحان (عند تعطيل مراقبة الكاميرا) */
+    function _openExamRulesModal(pk, ck, exam) {
+        document.getElementById('examRulesOnlyModal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'examRulesOnlyModal';
+        modal.dir = 'rtl';
+        modal.style.cssText = `
+            position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.78);
+            backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;
+            padding:14px;overflow-y:auto;font-family:inherit;
+        `;
+        modal.innerHTML = `
+            <div style="background:#ffffff;border-radius:24px;max-width:500px;width:100%;padding:22px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.28);border:1px solid rgba(7,144,172,0.18);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <div style="width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">
+                            <i class="ph ph-clipboard-text"></i>
+                        </div>
+                        <div>
+                            <h3 style="margin:0;font-size:16px;font-weight:900;color:#0f172a;">تعليمات وضوابط الامتحان</h3>
+                            <p style="margin:2px 0 0;font-size:11px;color:#64748b;">يرجى قراءة جميع الضوابط بعناية قبل البدء</p>
+                        </div>
+                    </div>
+                    <button type="button" id="acRulesCloseBtn" style="background:#f1f5f9;color:#475569;border:none;border-radius:10px;width:32px;height:32px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px;">
+                        <i class="ph ph-x"></i>
+                    </button>
+                </div>
+                ${_acBuildExamRulesHtml(false)}
+                <label style="display:flex;align-items:flex-start;gap:8px;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:14px;cursor:pointer;font-size:12px;color:#1e293b;font-weight:700;line-height:1.5;">
+                    <input type="checkbox" id="acRulesOnlyAgree" style="margin-top:3px;width:16px;height:16px;accent-color:#0790AC;flex-shrink:0;cursor:pointer;">
+                    <span>أقرّ بأنني قرأت وفهمت جميع تعليمات وضوابط الامتحان وأوافق على تطبيقها.</span>
+                </label>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" id="acRulesCancelBtn" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#475569;font-weight:800;font-size:13px;cursor:pointer;">
+                        إلغاء
+                    </button>
+                    <button type="button" id="acRulesStartBtn" disabled style="flex:2;padding:12px;border-radius:14px;border:none;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;font-weight:900;font-size:14px;cursor:not-allowed;opacity:0.5;transition:all 0.2s;">
+                        <i class="ph ph-play-circle" style="margin-left:6px;"></i> ابدأ الامتحان الآن
+                    </button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        const agreeEl = document.getElementById('acRulesOnlyAgree');
+        const startBtn = document.getElementById('acRulesStartBtn');
+        const closeFn = () => modal.remove();
+        document.getElementById('acRulesCloseBtn').onclick = closeFn;
+        document.getElementById('acRulesCancelBtn').onclick = closeFn;
+        agreeEl.onchange = () => {
+            const ok = agreeEl.checked;
+            startBtn.disabled = !ok;
+            startBtn.style.opacity = ok ? '1' : '0.5';
+            startBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
+        };
+        startBtn.onclick = () => {
+            if (!agreeEl.checked) return;
+            modal.remove();
+            _startExamSessionCore(pk, ck, exam, null);
+        };
+    }
+
     /* ── إنشاء صفحة الامتحان الكاملة ── */
     function startExamSession(pk, ck, exam) {
         if (!exam || !exam.questions || exam.questions.length === 0) {
@@ -37419,13 +37730,14 @@ ${questionsHtml}
             return;
         }
 
-        // إذا كانت مراقبة الكاميرا (تتبع الوجه والإضاءة) مفعّلة لهذا الامتحان، افتح بوابة التحقق أولاً
+        // إذا كانت مراقبة الكاميرا (تتبع الوجه والإضاءة) مفعّلة لهذا الامتحان، افتح بوابة التعليمات والتحقق أولاً
         if (exam.requireCameraProctoring !== false) {
             _openExamProctorGate(pk, ck, exam);
             return;
         }
 
-        _startExamSessionCore(pk, ck, exam, null);
+        // حتى عند تعطيل الكاميرا، اعرض جميع تعليمات وضوابط الامتحان قبل البدء
+        _openExamRulesModal(pk, ck, exam);
     }
 
     function _startExamSessionCore(pk, ck, exam, cameraStream) {
@@ -37545,9 +37857,9 @@ ${questionsHtml}
         if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     }
 
-    /* تسجيل مخالفة واحدة + عرض التحذير */
-    function _acRegisterViolation(type) {
-        const label = _AC_TYPES[type] || type;
+    /* تسجيل مخالفة واحدة مع كتابة السبب الدقيق + عرض التحذير */
+    function _acRegisterViolation(type, customReason) {
+        const label = customReason || _AC_TYPES[type] || type;
         const ts    = new Date().toLocaleTimeString('ar-EG');
         _acViolations.push({ type, label, timestamp: ts });
 
@@ -37561,7 +37873,7 @@ ${questionsHtml}
             // تجاوز الحد → إنهاء الامتحان تلقائياً بعلامة صفر
             _acForceSubmitWithZero();
         } else {
-            // تحذير مرئي
+            // تحذير مرئي مع ذكر السبب
             _acShowWarningBanner(label, count, remaining);
         }
     }
@@ -37592,7 +37904,7 @@ ${questionsHtml}
         `;
         banner.innerHTML = `
             <i class="ph ph-warning" style="margin-left:8px;font-size:18px;"></i>
-            تحذير ${count}: <strong>${label}</strong>
+            تم تسجيل محاولة غش (${count}/${_AC_MAX_VIOLATIONS}) — السبب: <strong>${label}</strong>
             — تبقّى لك <strong style="font-size:16px;text-decoration:underline;">${remaining}</strong>
             ${remaining === 1 ? 'تحذير واحد' : 'تحذيرات'} قبل إنهاء الامتحان بعلامة صفر
         `;
@@ -38834,11 +39146,13 @@ ${questionsHtml}
                         ${gradeLabel ? `<span style="display:inline-block;margin-top:4px;font-size:10px;font-weight:800;color:${gi.color};background:${gi.bg};border:1px solid ${gi.border};padding:2px 9px;border-radius:8px;">${gradeLabel}</span>` : ''}
                     </div>
                 </div>
-                ${isElec && session?.isCheatPenalty && session?.cheatViolations?.length ? `
+                ${isElec && session?.cheatViolations?.length ? `
                 <div style="background:linear-gradient(135deg,rgba(127,29,29,0.08),rgba(153,27,27,0.06));border:1.5px solid #fecaca;border-radius:10px;padding:10px 12px;margin-top:-4px;">
                     <p style="font-size:11px;font-weight:800;color:#dc2626;margin:0 0 7px;display:flex;align-items:center;gap:5px;">
                         <i class="ph ph-shield-warning"></i>
-                        تم إنهاء الامتحان بسبب الغش — ${session.violationCount || session.cheatViolations.length} مخالفات
+                        ${session.isCheatPenalty
+                            ? `تم إنهاء الامتحان بسبب الغش — ${session.violationCount || session.cheatViolations.length} مخالفات`
+                            : `محاولات غش مسجّلة أثناء الامتحان (${session.violationCount || session.cheatViolations.length})`}
                     </p>
                     ${session.cheatViolations.map((v, i) => `
                     <div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid rgba(220,38,38,0.1);">
@@ -39105,11 +39419,13 @@ ${questionsHtml}
                     </button>
                 </div>
             </div>
-            ${session.isCheatPenalty && session.cheatViolations && session.cheatViolations.length ? `
+            ${session.cheatViolations && session.cheatViolations.length ? `
             <div style="background:linear-gradient(135deg,rgba(127,29,29,0.1),rgba(153,27,27,0.07));border-bottom:2px solid #fecaca;padding:16px 24px;">
                 <p style="font-size:13px;font-weight:800;color:#dc2626;margin:0 0 10px;display:flex;align-items:center;gap:6px;">
                     <i class="ph ph-shield-warning" style="font-size:16px;"></i>
-                    تم إنهاء الامتحان قسراً بسبب الغش — ${session.violationCount || session.cheatViolations.length} مخالفات
+                    ${session.isCheatPenalty
+                        ? `تم إنهاء الامتحان قسراً بسبب الغش — ${session.violationCount || session.cheatViolations.length} مخالفات`
+                        : `سجل محاولات الغش المرصودة أثناء الامتحان (${session.violationCount || session.cheatViolations.length})`}
                 </p>
                 <div style="display:flex;flex-direction:column;gap:6px;">
                     ${session.cheatViolations.map((v, i) => `
