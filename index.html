@@ -7874,9 +7874,38 @@
             if (emptyState) emptyState.classList.add('hidden');
             if (chatWindow) chatWindow.classList.remove('hidden');
 
-            // تحديث الهيدر من البيانات المتاحة
-            const conv = chatConversations.find(c => c.id === convId);
-            if (conv) _updateChatHeader(conv);
+            // تحديث الهيدر من البيانات المتاحة — وإن لم تكن المحادثات قد حُمّلت بعد (مثل الفتح من الإشعار)
+            // نجلب وثيقة المحادثة مباشرةً من Firestore ونعرض اسم المرسل فوراً
+            let conv = chatConversations.find(c => c.id === convId);
+            if (conv) {
+                _updateChatHeader(conv);
+            } else if (db && currentUser) {
+                if (typeof _startConversationsListener === 'function') {
+                    try { _startConversationsListener(); } catch(_) {}
+                }
+                db.collection('chats').doc(convId).get().then(doc => {
+                    if (!doc.exists || activeChatConvId !== convId) return;
+                    const d = doc.data() || {};
+                    const myUidNow = currentUser.uid;
+                    const otherUid = (Array.isArray(d.participants) ? d.participants.find(u => u !== myUidNow) : null) || d.lastSenderUid || '';
+                    const namesObj = (otherUid && d.names && d.names[otherUid]) ? d.names[otherUid] : {};
+                    const resolvedName = namesObj.ar || namesObj.en || d.lastSenderName || 'مستخدم';
+                    const loadedConv = {
+                        id: convId,
+                        otherUid,
+                        nameAr: resolvedName,
+                        nameEn: namesObj.en || '',
+                        code: namesObj.code || '',
+                        lastMsg: d.lastMsg || '',
+                        lastTimestamp: d.lastTimestamp,
+                        unread: 0
+                    };
+                    if (!chatConversations.some(c => c.id === convId)) {
+                        chatConversations.unshift(loadedConv);
+                    }
+                    _updateChatHeader(loadedConv);
+                }).catch(() => {});
+            }
 
             // إلغاء الـ listener السابق للرسائل
             if (_chatMsgsListener) { _chatMsgsListener(); _chatMsgsListener = null; }
@@ -8168,6 +8197,18 @@
                 const updateObj = { lastMsg: text, lastSenderUid: myUid, lastSenderName: _mySenderName, lastTimestamp: firebase.firestore.FieldValue.serverTimestamp() };
                 if (otherUid) updateObj[`unread.${otherUid}`] = firebase.firestore.FieldValue.increment(1);
                 await convRef.update(updateObj);
+                // إرسال إشعار خلفية مباشر للطرف الآخر (يعمل حتى لو كان متصفحه مغلقاً)
+                if (otherUid && typeof _dispatchFreeBackgroundPush === 'function') {
+                    _dispatchFreeBackgroundPush({
+                        notifId: 'msg_' + activeChatConvId + '_' + localTs,
+                        type: 'message',
+                        title: `💬 ${_mySenderName}`,
+                        body: text.slice(0, 80),
+                        actorUid: myUid,
+                        targetUids: [otherUid],
+                        convId: activeChatConvId
+                    });
+                }
             } catch(err) {
                 console.error('send message error', err);
                 showToast('فشل إرسال الرسالة', 'error');
@@ -8582,6 +8623,17 @@
                 };
                 if (otherUid) updateObj[`unread.${otherUid}`] = firebase.firestore.FieldValue.increment(1);
                 await convRef.update(updateObj);
+                if (otherUid && typeof _dispatchFreeBackgroundPush === 'function') {
+                    _dispatchFreeBackgroundPush({
+                        notifId: 'voice_' + activeChatConvId + '_' + localTs,
+                        type: 'message',
+                        title: `🎤 رسالة صوتية من ${_myVoiceSender}`,
+                        body: 'أرسل لك رسالة صوتية جديدة',
+                        actorUid: myUid,
+                        targetUids: [otherUid],
+                        convId: activeChatConvId
+                    });
+                }
 
                 // إزالة مؤشر الرفع (سيُستبدل بالرسالة الحقيقية من onSnapshot)
                 if (uploadIndicatorEl) uploadIndicatorEl.remove();
@@ -9168,6 +9220,17 @@
                 const updateObj = { lastMsg: text, lastSenderUid: myUid, lastSenderName: _fwdSenderName, lastTimestamp: firebase.firestore.FieldValue.serverTimestamp() };
                 if (otherUid) updateObj[`unread.${otherUid}`] = firebase.firestore.FieldValue.increment(1);
                 await db.collection('chats').doc(convId).update(updateObj);
+                if (otherUid && typeof _dispatchFreeBackgroundPush === 'function') {
+                    _dispatchFreeBackgroundPush({
+                        notifId: 'fwd_' + convId + '_' + Date.now(),
+                        type: 'message',
+                        title: `💬 ${_fwdSenderName}`,
+                        body: text.slice(0, 80),
+                        actorUid: myUid,
+                        targetUids: [otherUid],
+                        convId: convId
+                    });
+                }
                 showToast('↪️ تم توجيه الرسالة', 'success');
             } catch(e) { console.warn('forward message error', e); showToast('فشل توجيه الرسالة', 'error'); }
         }
@@ -31298,7 +31361,11 @@ ${rowsHtml ? `<h3 class="section"><i>✎</i> تفصيل الدرجات حسب ا
               allow read, write: if isAuth() && (request.auth.uid == uid || isAdmin());
             }
 
-            // ── إعدادات عامة (مثل مفتاح VAPID لإشعارات الخلفية) ──
+            // ── إعدادات عامة (مفتاح VAPID ورابط Worker يُقرآن لتفعيل إشعارات الخلفية حتى لطلبات التسجيل) ──
+            match /settings/fcmConfig {
+              allow read: if true;
+              allow write: if isAdmin();
+            }
             match /settings/{docId} {
               allow read: if isAuth();
               allow write: if isAdmin();
@@ -40870,30 +40937,49 @@ async function _requestBrowserNotifPermission() {
  * @param {string} tag     - تاغ لتجنّب التكرار (اختياري)
  * @param {Function} onClick - دالة تُنفَّذ عند النقر (اختياري)
  */
-function _sendBrowserNotification(title, body, { icon = '', tag = '', onClick = null } = {}) {
+async function _sendBrowserNotification(title, body, { icon = '', tag = '', onClick = null, force = false } = {}) {
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
 
-    // إذا كانت الصفحة مرئية (نشطة)، لا نرسل إشعار النظام
-    // لأن الـ Toast الداخلي كافٍ — الإشعار الخارجي فقط عند الغياب
-    if (document.visibilityState === 'visible') return;
+    // إذا كانت الصفحة مرئية (نشطة) ولم يُطلب الإرسال القسري، نكتفي بالتوست الداخلي
+    if (!force && document.visibilityState === 'visible') return;
 
-    const options = {
-        body,
-        icon: icon || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔔</text></svg>',
-        badge: 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📚</text></svg>',
-        tag: tag || ('medbox_' + Date.now()),
-        requireInteraction: true,   // لا يختفي تلقائياً — يبقى حتى يتفاعل المستخدم
+    const safeTag = tag || ('medbox_' + Date.now());
+    // ملاحظة: نتجنب data:image/svg+xml في إشعارات النظام لأن Android Chrome و iOS Safari يرفضانها أحياناً
+    const swOptions = {
+        body: body || '',
+        tag: safeTag,
         silent: false,
-        vibrate: [200, 100, 200],   // اهتزاز: 200ms ثم توقف 100ms ثم 200ms
+        vibrate: [200, 100, 200],
         dir: 'rtl',
-        lang: 'ar'
+        lang: 'ar',
+        data: { url: window.location.href }
     };
 
-    try {
-        const notif = new Notification(title, options);
+    // 1) المسار الأساسي المتوافق مع Android Chrome و iOS Safari PWA و Desktop: ServiceWorkerRegistration.showNotification
+    if ('serviceWorker' in navigator) {
+        try {
+            let reg = await navigator.serviceWorker.getRegistration();
+            if (!reg) {
+                reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js').catch(() => null);
+            }
+            if (reg && typeof reg.showNotification === 'function') {
+                await reg.showNotification(title, swOptions);
+                return;
+            }
+        } catch (swErr) {
+            console.warn('[BrowserNotif] SW showNotification failed, falling back:', swErr);
+        }
+    }
 
-        // عند النقر: انقل التركيز للتبويب وشغّل الدالة المخصصة
+    // 2) احتياطي لسطح المكتب فقط (على Android Chrome يرمي new Notification خطأ Illegal constructor)
+    try {
+        const notif = new Notification(title, {
+            body: body || '',
+            tag: safeTag,
+            dir: 'rtl',
+            lang: 'ar'
+        });
         notif.onclick = function(event) {
             event.preventDefault();
             window.focus();
@@ -40902,13 +40988,10 @@ function _sendBrowserNotification(title, body, { icon = '', tag = '', onClick = 
                 try { onClick(); } catch(_) {}
             }
         };
-
-        // للمكالمات: أغلق الإشعار بعد 45 ثانية تلقائياً
-        if (tag && tag.startsWith('medbox_call_')) {
+        if (safeTag.startsWith('medbox_call_')) {
             setTimeout(() => notif.close(), 45000);
         }
-
-    } catch(e) {
+    } catch (e) {
         console.warn('[BrowserNotif] Failed to show notification:', e);
     }
 }
@@ -41655,13 +41738,16 @@ function _processNotifDocChange(change, cu, isInitialBatch) {
     _renderNotifList();
     _updateNotifBadge();
 
-    if (!isInitialBatch && data.actorUid && data.actorUid !== cu.uid) {
+    // ملاحظة مهمة: طلبات التسجيل الجديدة (regrequest) تأتي من زائر فتكون actorUid === null
+    // لذا يجب التنبيه وإرسال إشعار الجهاز متى كان actorUid غير مساوٍ لـ cu.uid (بما في ذلك null)
+    if (!isInitialBatch && (!data.actorUid || data.actorUid !== cu.uid)) {
         _ringBell();
         _showNotifToast(notif);
         if (!_notifMuted) {
             _sendBrowserNotification(notif.title || 'إشعار جديد', notif.body || '', {
                 icon: '',
                 tag: 'medbox_notif_' + id,
+                force: data.type === 'regrequest',
                 onClick: () => { try { _notifItemClick(id); } catch(_) {} }
             });
         }
