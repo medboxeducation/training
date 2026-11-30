@@ -1,75 +1,62 @@
-/* MedBox.Edu — Firebase Cloud Messaging Service Worker
+/* MedBox.Edu — Service Worker لإشعارات الموبايل (Android Chrome + iOS Safari PWA)
  * ضع هذا الملف في نفس المجلد الرئيسي بجانب index.html
- * يتيح وصول إشعارات نظام الموبايل حتى عند إغلاق المتصفح بالكامل.
+ * يعالج حدث push مباشرةً بدون انتظار Firebase SDK حتى يعمل 100% بعد إغلاق المتصفح.
  */
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
 
-let _swMessagingReady = false;
-
-function _initSwFirebase(config) {
-    if (_swMessagingReady || !config || !config.apiKey) return;
-    try {
-        if (!firebase.apps.length) {
-            firebase.initializeApp(config);
-        }
-        const messaging = firebase.messaging();
-        messaging.onBackgroundMessage((payload) => {
-            const title = payload?.notification?.title || payload?.data?.title || 'إشعار جديد — MedBox.Edu';
-            const body  = payload?.notification?.body  || payload?.data?.body  || '';
-            const tag   = payload?.data?.tag || ('medbox_bg_' + Date.now());
-            const url   = payload?.data?.url || './';
-
-            self.registration.showNotification(title, {
-                body,
-                tag,
-                dir: 'rtl',
-                lang: 'ar',
-                vibrate: [200, 100, 200],
-                requireInteraction: true,
-                data: { url }
-            });
-        });
-        _swMessagingReady = true;
-    } catch (e) {
-        console.warn('[SW] Firebase init error:', e);
-    }
-}
-
-self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'INIT_FIREBASE' && event.data.config) {
-        _initSwFirebase(event.data.config);
-    }
+self.addEventListener('install', () => {
+    self.skipWaiting();
 });
 
+self.addEventListener('activate', (event) => {
+    event.waitUntil(self.clients.claim());
+});
+
+// معالجة فورية ومضمونة لكل إشعار وارد (متوافقة تماماً مع Android و iOS Safari PWA)
 self.addEventListener('push', (event) => {
-    if (_swMessagingReady || !event.data) return;
+    let payload = {};
     try {
-        const payload = event.data.json();
-        const title = payload?.notification?.title || payload?.data?.title || 'إشعار جديد — MedBox.Edu';
-        const body  = payload?.notification?.body  || payload?.data?.body  || '';
-        const url   = payload?.data?.url || './';
-        event.waitUntil(
-            self.registration.showNotification(title, {
-                body,
-                dir: 'rtl',
-                lang: 'ar',
-                vibrate: [200, 100, 200],
-                data: { url }
-            })
-        );
-    } catch (_) {}
+        if (event.data) payload = event.data.json();
+    } catch (_) {
+        try {
+            payload = { notification: { title: 'إشعار جديد — MedBox.Edu', body: event.data.text() } };
+        } catch (__) {}
+    }
+
+    const notifData = payload.notification || {};
+    const customData = payload.data || {};
+    const title = notifData.title || customData.title || 'إشعار جديد — MedBox.Edu';
+    const body  = notifData.body  || customData.body  || '';
+    const tag   = customData.tag  || ('medbox_' + Date.now());
+    const url   = customData.url  || './';
+
+    // تجنّب الخيارات غير المدعومة على iOS (مثل data:image/svg+xml) لضمان عدم إسقاط الإشعار
+    const options = {
+        body,
+        tag,
+        renotify: true,
+        dir: 'rtl',
+        lang: 'ar',
+        vibrate: [200, 100, 200],
+        data: {
+            url,
+            convId: customData.convId || '',
+            type: customData.type || ''
+        }
+    };
+
+    event.waitUntil(self.registration.showNotification(title, options));
 });
 
+// فتح أو تركيز التطبيق عند النقر على الإشعار في الموبايل
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const targetUrl = event.notification?.data?.url || './';
     event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             for (const client of windowClients) {
                 if ('focus' in client) return client.focus();
             }
-            if (clients.openWindow) return clients.openWindow(targetUrl);
+            if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
         })
     );
 });
