@@ -5197,6 +5197,53 @@
                             </div>
                         </div>
 
+                        <!-- الموسوعة الأكاديمية -->
+                        <div class="glass-element rounded-xl p-4">
+                            <p class="text-xs font-bold text-gray-600 mb-3 flex items-center gap-1.5">
+                                <i class="ph ph-book-open-text text-primary text-base"></i> الموسوعة الأكاديمية
+                            </p>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-sky-50 transition-colors" title="عرض الموسوعة والمقررات فقط دون تعديل أو حذف أو إضافة">
+                                    <input type="checkbox" id="perm_viewPedia" onchange="onPermCheckboxChange('view','Pedia',this.checked)" class="w-4 h-4 accent-sky-600 rounded">
+                                    <span class="text-xs font-semibold text-sky-700">عرض</span>
+                                </label>
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-primary/5 transition-colors">
+                                    <input type="checkbox" id="perm_addPedia" onchange="onPermCheckboxChange('add','Pedia',this.checked)" class="w-4 h-4 accent-primary rounded">
+                                    <span class="text-xs font-semibold text-gray-700">إضافة</span>
+                                </label>
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-primary/5 transition-colors">
+                                    <input type="checkbox" id="perm_editPedia" onchange="onPermCheckboxChange('edit','Pedia',this.checked)" class="w-4 h-4 accent-primary rounded">
+                                    <span class="text-xs font-semibold text-gray-700">تعديل</span>
+                                </label>
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-red-50 transition-colors">
+                                    <input type="checkbox" id="perm_deletePedia" onchange="onPermCheckboxChange('delete','Pedia',this.checked)" class="w-4 h-4 accent-red-500 rounded">
+                                    <span class="text-xs font-semibold text-gray-700">حذف</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- إعدادات النظام والفايربيز -->
+                        <div class="glass-element rounded-xl p-4 border border-red-200/70 bg-red-50/30">
+                            <p class="text-xs font-bold text-red-700 mb-3 flex items-center gap-1.5">
+                                <i class="ph ph-gear-six text-red-500 text-base"></i> إعدادات النظام والفايربيز
+                                <span class="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full mr-1">حرجة</span>
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-sky-50 transition-colors" title="عرض إعدادات النظام فقط">
+                                    <input type="checkbox" id="perm_viewSettings" onchange="onPermSettingsCheckboxChange('view',this.checked)" class="w-4 h-4 accent-sky-600 rounded">
+                                    <span class="text-xs font-semibold text-sky-700">عرض الإعدادات</span>
+                                </label>
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-amber-50 transition-colors" title="تعديل إعدادات النظام العامة">
+                                    <input type="checkbox" id="perm_editSettings" onchange="onPermSettingsCheckboxChange('edit',this.checked)" class="w-4 h-4 accent-amber-500 rounded">
+                                    <span class="text-xs font-semibold text-gray-700">تعديل الإعدادات</span>
+                                </label>
+                                <label class="perm-checkbox flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-red-100/70 transition-colors" title="الوصول إلى إعدادات Firebase وتعديلها وحفظها">
+                                    <input type="checkbox" id="perm_manageFirebase" onchange="onPermSettingsCheckboxChange('firebase',this.checked)" class="w-4 h-4 accent-red-600 rounded">
+                                    <span class="text-xs font-semibold text-red-700">إعدادات Firebase</span>
+                                </label>
+                            </div>
+                        </div>
+
                     </div><!-- end space-y-3 -->
                 </div><!-- end صلاحيات -->
 
@@ -5371,6 +5418,9 @@
             if (currentUser.isRestrictedSubUser) {
                 if (perms[key] === true) return true;
                 // صلاحية العرض تُمنح تلقائياً أيضاً لمن يملك إضافة/تعديل/حذف لنفس القسم
+                if (key === 'viewSettings') {
+                    return perms.viewSettings === true || perms.editSettings === true || perms.manageFirebase === true;
+                }
                 if (typeof key === 'string' && key.startsWith('view')) {
                     const entity = key.slice(4);
                     return perms['add' + entity] === true || perms['edit' + entity] === true || perms['delete' + entity] === true;
@@ -9311,6 +9361,7 @@
         // يفتح لوحة عرض الموسوعة الأكاديمية: بطاقات المقررات الدراسية،
         // أبحاث ومراجع، والموسوعة الطلابية — بدل القائمة المنسدلة السابقة
         function showAcademicPediaGrid() {
+            if (!hasPermission('viewPedia')) { permissionDenied('الوصول إلى الموسوعة الأكاديمية'); return; }
             showView('academicPediaGridView');
             exitSettingsSidebar();
             closeSidebar();
@@ -13511,6 +13562,7 @@
         // يفتح مركز نظام الامتحانات: يُظهر بطاقتي "إنشاء امتحان جديد" و"بنك الأسئلة" في لوحة العرض الرئيسية،
         // ويفتح القائمة الجانبية فارغة (سيتم لاحقاً تحديد محتواها بحسب البطاقة المختارة)
         function showExamSystemGrid() {
+            if (!hasPermission('viewExam')) { permissionDenied('الوصول إلى نظام الامتحانات'); return; }
             sidebarMode = 'examSystem';
             ['sidebarProgramList', 'sidebarAccountsList', 'sidebarSettingsList', 'sidebarRegistryList', 'sidebarUsersList', 'sidebarExamPanel', 'sidebarQuestionBankList', 'sidebarRegisteredExamsList', 'sidebarLiveSessionsList', 'sidebarChatList', 'sidebarCompletedSessionsList', 'sidebarMeasureEvalList', 'sidebarAcademicCoursesList', 'sidebarStudentPediaList', 'sidebarRefLibList', 'sidebarAsyncSessionsList', 'sidebarPaperCorrectionList', 'sidebarPaperCorrectionBrowseList']
                 .forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
@@ -13661,7 +13713,7 @@
 
         // فتح القائمة الجانبية على وضع "الإعدادات" وبناء البطاقات
         function showSettingsSidebar() {
-            if (document.body.classList.contains('trainee-mode')) return;
+            if (document.body.classList.contains('trainee-mode') || !hasPermission('viewSettings')) { permissionDenied('الوصول إلى إعدادات النظام'); return; }
             sidebarMode = 'settings';
             buildSidebarSettings();
             document.getElementById('sidebarProgramList').classList.add('hidden');
@@ -13768,6 +13820,7 @@
 
         // فتح واجهة المستخدمين: تحديث الشريط الجانبي والعرض الرئيسي
         async function showUsersRegistry() {
+            if (!hasPermission('viewUser')) { permissionDenied('الوصول إلى نظام المستخدمين'); return; }
             sidebarMode = 'users';
             document.getElementById('sidebarProgramList').classList.add('hidden');
             document.getElementById('sidebarSettingsList').classList.add('hidden');
@@ -13938,6 +13991,14 @@
                     label: 'الامتحانات', icon: 'ph-exam',
                     keys: [['viewExam','عرض'],['addExam','إضافة'],['editExam','تعديل'],['deleteExam','حذف']]
                 },
+                {
+                    label: 'الموسوعة', icon: 'ph-book-open-text',
+                    keys: [['viewPedia','عرض'],['addPedia','إضافة'],['editPedia','تعديل'],['deletePedia','حذف']]
+                },
+                {
+                    label: 'الإعدادات والفايربيز', icon: 'ph-gear-six',
+                    keys: [['viewSettings','عرض'],['editSettings','تعديل'],['manageFirebase','Firebase']]
+                },
             ];
 
             const perms = user.permissions || {};
@@ -14088,7 +14149,21 @@
             'viewProgram','addProgram','editProgram','deleteProgram',
             'viewUser','addUser','editUser','deleteUser',
             'viewExam','addExam','editExam','deleteExam',
+            'viewPedia','addPedia','editPedia','deletePedia',
+            'viewSettings','editSettings','manageFirebase',
         ];
+
+        function onPermSettingsCheckboxChange(action, checked) {
+            if (action === 'view' && !checked) {
+                const editCb = document.getElementById('perm_editSettings');
+                const fbCb = document.getElementById('perm_manageFirebase');
+                if (editCb) editCb.checked = false;
+                if (fbCb) fbCb.checked = false;
+            } else if (action !== 'view' && checked) {
+                const viewCb = document.getElementById('perm_viewSettings');
+                if (viewCb) viewCb.checked = true;
+            }
+        }
 
         // ربط خانة "عرض" تلقائياً بخانات الإضافة/التعديل/الحذف لنفس القسم
         function onPermCheckboxChange(action, entity, checked) {
@@ -14109,6 +14184,8 @@
         let umPasswordManuallyEdited = false;
 
         function openUserModal(mode, uid) {
+            const needed = mode === 'edit' ? 'editUser' : 'addUser';
+            if (!hasPermission(needed)) { permissionDenied(mode === 'edit' ? 'تعديل مستخدم' : 'إضافة مستخدم'); return; }
             userModalMode = mode;
             userModalEditUid = uid || null;
 
@@ -14224,6 +14301,8 @@
 
         // حفظ بيانات المستخدم (إضافة أو تعديل)
         async function saveUserModal() {
+            const needed = userModalMode === 'edit' ? 'editUser' : 'addUser';
+            if (!hasPermission(needed)) { permissionDenied(userModalMode === 'edit' ? 'تعديل مستخدم' : 'إضافة مستخدم'); return; }
             hideUserModalError();
 
             const fullName = document.getElementById('umFullName').value.trim();
@@ -14311,6 +14390,7 @@
 
         // حذف مستخدم
         async function deleteUser(uid) {
+            if (!hasPermission('deleteUser')) { permissionDenied('حذف مستخدم'); return; }
             const user = appUsersData.find(u => u.uid === uid);
             if (!user) return;
             if (user.isProtected) { showToast('⛔ لا يمكن حذف هذا الحساب المحمي', 'error'); return; }
@@ -16205,6 +16285,7 @@
 
         // الضغط على "حفظ": تجميع القيم وحفظها وتهيئة Firebase
         async function saveFirebaseConfig() {
+            if (!hasPermission('manageFirebase')) { permissionDenied('تعديل وحفظ إعدادات Firebase'); return; }
             const config = {};
             firebaseConfigFields.forEach(f => {
                 config[f.key] = document.getElementById(f.id).value.trim();
@@ -33939,6 +34020,8 @@ ${JSON.stringify(payload, null, 0)}
     }
 
     function emsShowDesigner(pk, ck, existingExam) {
+        const needed = existingExam ? 'editExam' : 'addExam';
+        if (!hasPermission(needed)) { permissionDenied(existingExam ? 'تعديل امتحان' : 'إضافة امتحان'); return; }
         const noProgramYet = !pk;
         const program = pk ? programsData[pk] : null;
         if (pk && !program) return;
