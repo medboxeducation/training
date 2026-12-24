@@ -5874,6 +5874,24 @@
             const activeEl = document.getElementById('accountInfoActiveUser');
             const isAdminSession = !!(currentUser && currentUser.role === 'admin');
             if (btn) btn.classList.toggle('hidden', !isAdminSession);
+            // إخفاء الأزرار غير المسموح بها كلياً من القوائم (مثل الإعدادات والامتحانات والموسوعة وإنشاء الأدوات)
+            const _toggleBySelector = (sel, allowed) => {
+                document.querySelectorAll(sel).forEach(el => {
+                    el.classList.toggle('hidden', !allowed);
+                    if (!allowed) el.style.display = 'none';
+                    else el.style.display = '';
+                });
+            };
+            _toggleBySelector('[onclick*="showSettingsSidebar()"]', hasPermission('viewSettings'));
+            _toggleBySelector('[onclick*="showExamSystemGrid()"]', hasPermission('viewExam'));
+            _toggleBySelector('[onclick*="showAcademicPediaGrid()"]', hasPermission('viewPedia'));
+            _toggleBySelector('[onclick*="esCreateNewExam()"]', hasPermission('addExam'));
+            _toggleBySelector('[onclick*="openMeasureEvalChoiceModalStandalone()"]', hasPermission('addExam'));
+            _toggleBySelector('[onclick*="acOpenNewCourseDesigner()"]', hasPermission('addPedia'));
+            _toggleBySelector('[onclick*="spOpenNewEntryDesigner()"]', hasPermission('addPedia'));
+            _toggleBySelector('[onclick*="rlOpenNewEntryDesigner()"]', hasPermission('addPedia'));
+            _toggleBySelector('[onclick*="openNewLiveSessionModal("]', hasPermission('addCourse'));
+            _toggleBySelector('[onclick*="showUsersRegistry()"]', hasPermission('viewUser'));
             if (activeEl) {
                 if (currentUser && (currentUser.fullName || currentUser.username)) {
                     const nameTxt = currentUser.fullName || currentUser.displayName || currentUser.username;
@@ -7780,12 +7798,13 @@
             // نستعلم عن المحادثات التي يكون فيها المستخدم الحالي أحد الطرفين
             // بدون orderBy لتجنّب الحاجة إلى Composite Index في Firestore
             // الترتيب يتم على جهاز المستخدم في دالة sortChatConversations
+            const _effectiveChatUid = (currentUser && currentUser.isRestrictedSubUser && currentUser.appUid) ? ('app_' + currentUser.appUid) : myUid;
             _chatConvsListener = db.collection('chats')
-                .where('participants', 'array-contains', myUid)
+                .where('participants', 'array-contains', _effectiveChatUid)
                 .onSnapshot(snap => {
                     chatConversations = snap.docs.map(doc => {
                         const d = doc.data();
-                        const otherUid = (d.participants || []).find(u => u !== myUid) || '';
+                        const otherUid = (d.participants || []).find(u => u !== _effectiveChatUid) || '';
                         // استخراج الطابع الزمني بأي صيغة كانت
                         let lastTs = 0;
                         if (d.lastTimestamp) {
@@ -9712,6 +9731,7 @@
 
         // زر "+" أعلى القائمة الجانبية — يبدأ تصميم مقرر جديد
         function acOpenNewCourseDesigner() {
+            if (!hasPermission('addPedia')) { permissionDenied('إضافة مقرر في الموسوعة الأكاديمية'); return; }
             acResetDraft();
             acPopulateProgramOptions();
             const ids = ['acProgramSelect', 'acCourseNameInput', 'acYearInput', 'acSemesterSelect', 'acAuthorNameInput', 'acIssueDateInput', 'acVersionNumberInput'];
@@ -10686,7 +10706,7 @@
         function acEditExistingCourse(id) {
             const c = acCoursesCache.find(x => x.id === id);
             if (!c) return;
-            if (!acCanManageCourse(c)) {
+            if (!hasPermission('editPedia') || !acCanManageCourse(c)) {
                 showToast?.('صلاحية التعديل متاحة للأدمن أو مدرب البرنامج فقط', 'error');
                 return;
             }
@@ -10830,7 +10850,7 @@
 
         async function acDeleteCourse(id) {
             const cDel = acCoursesCache.find(x => x.id === id);
-            if (!cDel || !acCanManageCourse(cDel)) {
+            if (!cDel || !hasPermission('deletePedia') || !acCanManageCourse(cDel)) {
                 showToast?.('صلاحية الحذف متاحة للأدمن أو مدرب البرنامج فقط', 'error');
                 return;
             }
@@ -10924,6 +10944,7 @@
         }
 
         async function acSaveCourse() {
+            if (!hasPermission(acEditingCourseId ? 'editPedia' : 'addPedia')) { permissionDenied(acEditingCourseId ? 'تعديل مقرر' : 'إضافة مقرر'); return; }
             if (!acCourseDraft) return;
             const programKey    = document.getElementById('acProgramSelect').value;
             const courseName    = document.getElementById('acCourseNameInput').value.trim();
@@ -11127,6 +11148,7 @@
 
         // زر "+" أعلى القائمة الجانبية — يبدأ إضافة معلومة جديدة
         function spOpenNewEntryDesigner() {
+            if (!hasPermission('addPedia')) { permissionDenied('إضافة معلومة في الموسوعة الطلابية'); return; }
             spResetDraft();
             spPopulateProgramOptions();
             const info = spGetCurrentTraineeInfo();
@@ -11675,7 +11697,7 @@
 
         async function spDeleteEntry(id) {
             const e = spEntriesCache.find(x => x.id === id);
-            if (!spCanManageEntry(e)) {
+            if (!hasPermission('deletePedia') || !spCanManageEntry(e)) {
                 showToast?.('⚠️ لا تملك صلاحية حذف هذه المعلومة', 'error');
                 return;
             }
@@ -11697,6 +11719,7 @@
         }
 
         async function spSaveEntry() {
+            if (!hasPermission(spEditingEntryId ? 'editPedia' : 'addPedia')) { permissionDenied(spEditingEntryId ? 'تعديل معلومة' : 'إضافة معلومة'); return; }
             if (!spEntryDraft) return;
             const titleEl = document.getElementById('spTitleInput');
             const title = titleEl ? titleEl.value.trim() : '';
@@ -11978,7 +12001,7 @@
 
         // ── فتح نموذج "إضافة مرجع جديد" ──
         function rlOpenNewEntryDesigner() {
-            if (!rlCanManageEntry()) {
+            if (!hasPermission('addPedia')) {
                 showToast?.('⚠️ صلاحية إضافة مرجع جديد متاحة للأدمن أو المدرب فقط', 'error');
                 return;
             }
@@ -12092,7 +12115,7 @@
 
         // ── حفظ المرجع: رفع صورة الغلاف والمستندات إلى Drive ثم الحفظ في Firestore ──
         async function rlSaveEntry() {
-            if (!rlCanManageEntry()) {
+            if (!hasPermission(rlEditingEntryId ? 'editPedia' : 'addPedia')) {
                 showToast?.('⚠️ صلاحية حفظ المرجع متاحة للأدمن أو المدرب فقط', 'error');
                 return;
             }
@@ -12186,15 +12209,13 @@
         }
 
         function rlCanManageEntry() {
-            // إدارة المراجع (إضافة/تعديل/حذف) متاحة للأدمن والمدرب فقط —
-            // الضيف والمتدرب يستطيعان الاطلاع على المحتوى (قراءة فقط) دون
-            // أي صلاحية إضافة أو تعديل أو حذف
             if (!currentUser) return false;
-            return currentUser.role === 'admin' || currentUser.role === 'trainer';
+            if (currentUser.role === 'trainer') return true;
+            return hasPermission('addPedia') || hasPermission('editPedia') || hasPermission('deletePedia');
         }
 
         function rlOpenEditEntryDesigner(id) {
-            if (!rlCanManageEntry()) {
+            if (!hasPermission('editPedia')) {
                 showToast?.('⚠️ صلاحية تعديل المرجع متاحة للأدمن أو المدرب فقط', 'error');
                 return;
             }
@@ -12224,7 +12245,7 @@
         }
 
         async function rlDeleteEntry(id) {
-            if (!rlCanManageEntry()) {
+            if (!hasPermission('deletePedia')) {
                 showToast?.('⚠️ لا تملك صلاحية حذف هذا المرجع', 'error');
                 return;
             }
@@ -13819,8 +13840,8 @@
         // "اضغط على +" الافتراضية، يبدأ تدفق الاختيار مباشرة (نفس ما كان
         // يبدأه سابقاً زر "+" الموحَّد أعلى القائمة الجانبية)
         function esCreateNewMeasureEval() {
-            if (!_mevCanManage()) {
-                showToast?.('⛔ لا تملك صلاحية القياس والتقييم', 'error');
+            if (!hasPermission('viewExam')) {
+                permissionDenied('الوصول إلى القياس والتقييم');
                 return;
             }
             sidebarMode = 'measureEval';
@@ -21458,7 +21479,9 @@
         let _mevSessionDraft = null;
 
         function _mevCanManage() {
-            return !!(currentUser && (currentUser.role === 'admin' || currentUser.role === 'trainer'));
+            if (!currentUser) return false;
+            if (currentUser.role === 'trainer') return true;
+            return hasPermission('addExam') || hasPermission('editExam') || hasPermission('deleteExam');
         }
 
         // ── ١) نافذة الاختيار ──
@@ -21479,7 +21502,7 @@
         // أو تسجيله بعد إنشاء/اختيار بطاقة المهارة (انظر saveMevTemplateInline و
         // selectMevTemplateFromSearchInline أدناه)
         function openMeasureEvalChoiceModalStandalone() {
-            if (!_mevCanManage()) return;
+            if (!hasPermission('addExam')) { permissionDenied('إنشاء أداة قياس وتقييم جديدة'); return; }
             _mevStandaloneFlow = true;
             _mevNewSessionMode = false;
             _mevSessionDraft = null;
@@ -42720,6 +42743,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     let _liveSessionModalCourseKey = null; // إن كانت الجلسة الجاري إنشاؤها/تعديلها مرتبطة بدورة مُحددة
 
     async function openNewLiveSessionModal(prefill) {
+        if (!hasPermission('addCourse') && !hasPermission('editCourse')) { permissionDenied('إنشاء أو تعديل جلسة متزامنة'); return; }
         const modal = document.getElementById('newLiveSessionModal');
         if (!modal) return;
 
@@ -42911,6 +42935,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
     // يفتح نافذة تعديل الجلسة المتزامنة مع تعبئة الحقول ببياناتها الحالية
     async function editLiveSession(sessionId) {
+        if (!hasPermission('editCourse')) { permissionDenied('تعديل جلسة متزامنة'); return; }
         const dbRef = _liveGetDb();
         if (!dbRef || !sessionId) return;
 
@@ -42957,6 +42982,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
     // يحذف جلسة متزامنة مستقلة نهائياً بعد التأكيد
     async function deleteLiveSession(sessionId) {
+        if (!hasPermission('deleteCourse')) { permissionDenied('حذف جلسة متزامنة'); return; }
         const dbRef = _liveGetDb();
         if (!dbRef || !sessionId) return;
 
