@@ -18047,7 +18047,7 @@
                                 class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 hover:border-red-300" title="حذف">
                                 <i class="ph ph-trash text-xs"></i>
                             </button>` : ''}
-                            <button onclick="emsPrintExam('${programKey}','${courseKey}','${exam.id}')"
+                            <button type="button" onclick="event.preventDefault();event.stopPropagation();emsPrintExam('${programKey}','${courseKey}','${exam.id}')"
                                 class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100" title="طباعة">
                                 <i class="ph ph-printer text-xs"></i>
                             </button>
@@ -18196,7 +18196,7 @@
                                 <i class="ph ph-trash text-xs"></i>
                             </button>` : ''}
                             <div class="flex flex-col gap-1">
-                                <button onclick="emsPrintExam('${programKey}','${courseKey}','${exam.id}')"
+                                <button type="button" onclick="event.preventDefault();event.stopPropagation();emsPrintExam('${programKey}','${courseKey}','${exam.id}')"
                                     class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100" title="طباعة">
                                     <i class="ph ph-printer text-xs"></i>
                                 </button>
@@ -35685,7 +35685,7 @@ ${JSON.stringify(payload, null, 0)}
               class="glass-icon-btn flex-1 sm:flex-none justify-center px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap text-indigo-600 flex items-center gap-1.5 hover:bg-indigo-50 hover:border-indigo-300 transition-colors">
               <i class="ph ph-stack text-sm"></i> <span class="sm:hidden">للبنك</span><span>إضافة لبنك الأسئلة</span>
             </button>` : ''}
-            <button onclick="emsPrintExam('${examQRProgramKey}','${qbCk}','${exam.id || ''}')" title="طباعة"
+            <button type="button" onclick="event.preventDefault();event.stopPropagation();emsPrintExam('${examQRProgramKey}','${qbCk}','${exam.id || ''}')" title="طباعة"
               class="glass-icon-btn flex-1 sm:flex-none justify-center px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap text-gray-600 flex items-center gap-1.5 hover:bg-gray-100 transition-colors">
               <i class="ph ph-printer text-sm"></i> <span>طباعة</span>
             </button>`;
@@ -35903,7 +35903,7 @@ ${JSON.stringify(payload, null, 0)}
               <i class="ph ph-trash text-sm"></i>
             </button>
             </span>` : ''}
-            <button onclick="emsPrintExam('${pk}','${ck}','${exam.id || ''}')"
+            <button type="button" onclick="event.preventDefault();event.stopPropagation();emsPrintExam('${pk}','${ck}','${exam.id || ''}')"
               class="w-8 h-8 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100" title="طباعة">
               <i class="ph ph-printer text-sm"></i>
             </button>`;
@@ -36164,8 +36164,7 @@ ${JSON.stringify(payload, null, 0)}
         const qrCodeUrl  = hasValidQR ? `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(qrDeepLink)}` : '';
         const safeExamStorageId = String(exam.id || (pk + '_' + ck + '_' + (exam.subjectName || 'exam'))).replace(/[^a-zA-Z0-9_\-]/g, '_');
 
-        const win = window.open('','_blank');
-        win.document.write(`<!DOCTYPE html>
+        const _printDocHtml = (`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -36173,6 +36172,8 @@ ${JSON.stringify(payload, null, 0)}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@400;600;700&family=Tajawal:wght@400;500;700&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"><\/script>
 <style id="dynamicPageStyle">
   @page { size: A4 portrait; margin: 0; }
 </style>
@@ -36353,6 +36354,8 @@ ${JSON.stringify(payload, null, 0)}
   body.num-pos-header .print-page-footer { display: none !important; }
   body.num-pos-none .print-page-header-num, body.num-pos-none .print-page-footer { display: none !important; }
   body.mcq-1col .q-mcq-grid { grid-template-columns: 1fr !important; }
+  body.is-exporting-pdf .exam-print-q.has-custom::after { display: none !important; }
+  body.is-exporting-pdf .exam-print-q:hover, body.is-exporting-pdf .exam-print-q.is-selected { box-shadow: none !important; }
 
   @media print {
     body { background: #fff !important; padding: 0 !important; }
@@ -36374,10 +36377,15 @@ ${JSON.stringify(payload, null, 0)}
       <span>إعدادات تصدير الامتحان</span>
       <span id="pageCountPill" style="font-size:10.5px;background:#e0f4f7;color:#0790AC;padding:2px 8px;border-radius:10px">—</span>
     </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <button type="button" class="ds-btn ds-btn-primary" id="btnExportPdf" style="background:#dc2626">تصدير PDF</button>
+      <button type="button" class="ds-btn ds-btn-primary" id="btnExportWord" style="background:#2563eb">تصدير Word</button>
+    </div>
     <div class="ds-actions">
-      <button type="button" class="ds-btn ds-btn-primary" id="btnDoPrint">طباعة / PDF</button>
+      <button type="button" class="ds-btn ds-btn-primary" id="btnDoPrint">طباعة مباشرة</button>
       <button type="button" class="ds-btn ds-btn-ghost" id="btnResetAll" title="إعادة تعيين جميع الإعدادات">إعادة</button>
     </div>
+    <div id="exportStatusMsg" style="display:none;font-size:11px;font-weight:700;text-align:center;padding:6px 8px;border-radius:7px;margin-bottom:8px;background:#e0f4f7;color:#0790AC"></div>
 
     <div class="ds-card ds-card-q" id="qCustomCard" style="display:none">
       <h5>
@@ -37080,7 +37088,151 @@ ${questionsHtml}
     syncSidebarFromOpts();
     repaginate();
   };
-  document.getElementById('btnDoPrint').onclick = () => window.print();
+  const SAFE_FILE_NAME = ${JSON.stringify(('نموذج_امتحان_' + (exam.subjectName || program?.title || 'exam')).replace(/[\\/:*?"<>|]/g, '_'))};
+
+  function setExportStatus(msg, isErr) {
+    const el = document.getElementById('exportStatusMsg');
+    if (!el) return;
+    if (!msg) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    el.style.background = isErr ? '#fef2f2' : '#e0f4f7';
+    el.style.color = isErr ? '#b91c1c' : '#0790AC';
+    el.textContent = msg;
+  }
+
+  document.getElementById('btnExportPdf').onclick = async () => {
+    const btn = document.getElementById('btnExportPdf');
+    const pages = Array.from(document.querySelectorAll('#printPagesHost .print-page'));
+    if (!pages.length) return;
+    if (!window.html2canvas || !window.jspdf || !window.jspdf.jsPDF) {
+      setExportStatus('تعذر تحميل مكتبة PDF (تحقق من الاتصال بالإنترنت) أو استخدم زر الطباعة.', true);
+      return;
+    }
+    const prevSelected = selectedQKey;
+    selectedQKey = null;
+    document.querySelectorAll('.exam-print-q.is-selected').forEach(el => el.classList.remove('is-selected'));
+    document.body.classList.add('is-exporting-pdf');
+    btn.disabled = true;
+    try {
+      const pFmt = opts.paper === 'Letter' ? 'letter' : (opts.paper === 'A5' ? 'a5' : 'a4');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: pFmt });
+      const pdfW = pdf.internal.pageSize.getWidth();
+      const pdfH = pdf.internal.pageSize.getHeight();
+      for (let i = 0; i < pages.length; i++) {
+        setExportStatus('جاري تجهيز صفحة ' + (i + 1) + ' من ' + pages.length + ' ...', false);
+        const pg = pages[i];
+        const prevShadow = pg.style.boxShadow;
+        const prevMargin = pg.style.margin;
+        pg.style.boxShadow = 'none';
+        pg.style.margin = '0';
+        const canvas = await window.html2canvas(pg, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false
+        });
+        pg.style.boxShadow = prevShadow;
+        pg.style.margin = prevMargin;
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        if (i > 0) pdf.addPage(pFmt, 'portrait');
+        const ratio = Math.min(pdfW / canvas.width, pdfH / canvas.height);
+        const imgW = canvas.width * ratio;
+        const imgH = canvas.height * ratio;
+        pdf.addImage(imgData, 'JPEG', (pdfW - imgW) / 2, 0, imgW, imgH, undefined, 'FAST');
+      }
+      pdf.save(SAFE_FILE_NAME + '.pdf');
+      setExportStatus('تم تصدير ملف PDF بنجاح!', false);
+      setTimeout(() => setExportStatus(''), 3500);
+    } catch (err) {
+      console.error(err);
+      setExportStatus('حدث خطأ أثناء تصدير PDF: ' + (err && err.message ? err.message : err), true);
+    } finally {
+      document.body.classList.remove('is-exporting-pdf');
+      btn.disabled = false;
+      if (prevSelected) selectQuestion(prevSelected);
+    }
+  };
+
+  document.getElementById('btnExportWord').onclick = () => {
+    try {
+      setExportStatus('جاري تجهيز ملف Word ...', false);
+      const cloneHost = document.getElementById('printPagesHost').cloneNode(true);
+      cloneHost.querySelectorAll('.print-page-header-num, .print-page-footer, .print-watermark').forEach(el => el.remove());
+      cloneHost.querySelectorAll('.is-selected').forEach(el => el.classList.remove('is-selected'));
+
+      const pageSections = [];
+      cloneHost.querySelectorAll('.print-page').forEach((pg, idx) => {
+        const flow = pg.querySelector('.print-flow');
+        if (!flow) return;
+        const brk = idx > 0 ? '<br clear="all" style="page-break-before:always;mso-break-type:section-break" />' : '';
+        pageSections.push(brk + '<div class="word-section">' + flow.innerHTML + '</div>');
+      });
+
+      const pSize = opts.paper === 'Letter' ? '215.9mm 279.4mm' : (opts.paper === 'A5' ? '148mm 210mm' : '210mm 297mm');
+      const m = MARGINS[opts.margin] || MARGINS.normal;
+      const accentColor = opts.bw ? '#111827' : opts.accent;
+      const accentBg = opts.bw ? '#f1f5f9' : hexToTint(opts.accent);
+      const numBlock = opts.numPos === 'none' ? '' : (opts.numFmt === 'slash'
+        ? '<span style="mso-field-code:\\"PAGE\\""></span> / <span style="mso-field-code:\\"NUMPAGES\\""></span>'
+        : 'صفحة <span style="mso-field-code:\\"PAGE\\""></span> من <span style="mso-field-code:\\"NUMPAGES\\""></span>');
+
+      const wordHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" '
+        + 'xmlns:w="urn:schemas-microsoft-com:office:word" '
+        + 'xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">'
+        + '<head><meta charset="utf-8"><title>' + SAFE_FILE_NAME + '</title>'
+        + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom><w:DoNotOptimizeForBrowser/></w:WordDocument></xml><![endif]-->'
+        + '<style>'
+        + '@page WordSection1 { size: ' + pSize + '; margin: ' + m.t + ' ' + m.x + ' ' + m.b + ' ' + m.x + '; mso-footer: f1; mso-header: h1; }'
+        + 'div.WordSection1 { page: WordSection1; direction: rtl; }'
+        + 'body { direction: rtl; font-family: "' + opts.font + '", "Cairo", "Arial", sans-serif; font-size: ' + opts.fontSize + 'px; line-height: ' + opts.lineHeight + '; color: #1e293b; }'
+        + '.header { border: 2px solid ' + accentColor + '; padding: 10px; margin-bottom: 10px; }'
+        + '.logo-area { font-size: 16px; font-weight: bold; color: ' + accentColor + '; }'
+        + '.header-grid { width: 100%; }'
+        + '.student-box { border: 1px solid #cbd5e1; padding: 6px 10px; margin-bottom: 10px; }'
+        + '.exam-print-warning { border: 1px dashed ' + (opts.bw ? '#334155' : '#dc2626') + '; background: ' + (opts.bw ? '#f8fafc' : '#fef2f2') + '; color: ' + (opts.bw ? '#0f172a' : '#b91c1c') + '; padding: 6px 10px; text-align: center; font-weight: bold; margin-bottom: 10px; }'
+        + 'h3.section { color: ' + accentColor + '; border-bottom: 2px solid ' + accentBg + '; padding-bottom: 3px; font-size: 13px; }'
+        + '.exam-group-title { color: ' + accentColor + '; background: ' + accentBg + '; padding: 4px 10px; font-size: 12px; font-weight: bold; margin-bottom: 6px; }'
+        + '.exam-print-q { padding: 4px 6px 8px 6px; margin-bottom: 8px; border-bottom: 1px dashed #cbd5e1; }'
+        + '.q-num-badge { background: ' + accentColor + '; color: #ffffff; font-weight: bold; padding: 1px 6px; }'
+        + '.q-text-el { font-weight: bold; margin: 0; }'
+        + '.q-mark-badge { font-size: 9px; background: #f1f5f9; color: #334155; padding: 1px 5px; }'
+        + '.exam-print-end { text-align: center; font-weight: bold; color: ' + accentColor + '; border-top: 2px solid ' + accentBg + '; padding-top: 8px; margin-top: 12px; }'
+        + (opts.showMarks ? '' : '.q-mark-badge { display: none; }')
+        + (opts.showLogo ? '' : '.logo-area { display: none; }')
+        + (opts.showQR ? '' : '.exam-print-qr { display: none; }')
+        + (opts.showWarning ? '' : '.exam-print-warning { display: none; }')
+        + (opts.showStudent ? '' : '.student-box { display: none; }')
+        + (opts.showEnd ? '' : '.exam-print-end { display: none; }')
+        + '</style></head><body><div class="WordSection1">'
+        + pageSections.join('')
+        + '<div style="mso-element:footer" id="f1"><p style="font-size:9px;color:#64748b;text-align:center;border-top:1px solid #cbd5e1;padding-top:4px">'
+        + SUBJECT_LABEL + (opts.numPos === 'footer' ? ' &nbsp;&nbsp;|&nbsp;&nbsp; ' + numBlock : '')
+        + '</p></div>'
+        + (opts.numPos === 'header' ? '<div style="mso-element:header" id="h1"><p style="font-size:9px;color:#64748b;text-align:center;border-bottom:1px solid #cbd5e1;padding-bottom:4px">' + SUBJECT_LABEL + ' &nbsp;&nbsp;|&nbsp;&nbsp; ' + numBlock + '</p></div>' : '')
+        + '</div></body></html>';
+
+      const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = SAFE_FILE_NAME + '.doc';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setExportStatus('تم تصدير ملف Word (.doc) بنجاح!', false);
+      setTimeout(() => setExportStatus(''), 3500);
+    } catch (err) {
+      console.error(err);
+      setExportStatus('حدث خطأ أثناء تصدير Word.', true);
+    }
+  };
+
+  document.getElementById('btnDoPrint').onclick = () => {
+    setExportStatus('');
+    window.print();
+  };
 
   // بدء التشغيل بعد تحميل الخطوط
   syncSidebarFromOpts();
@@ -37097,7 +37249,13 @@ ${questionsHtml}
 })();
 <\/script>
 </body></html>`);
-        win.document.close();
+        const _printBlob = new Blob([_printDocHtml], { type: 'text/html;charset=utf-8' });
+        const _printUrl = URL.createObjectURL(_printBlob);
+        const _printWin = window.open(_printUrl, '_blank');
+        if (!_printWin) {
+            if (typeof showToast === 'function') showToast('يرجى السماح بالنوافذ المنبثقة لفتح معاينة الطباعة والتصدير.', 'warning');
+            else alert('يرجى السماح بالنوافذ المنبثقة لفتح معاينة الطباعة والتصدير.');
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════
