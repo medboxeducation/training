@@ -36081,74 +36081,48 @@ ${JSON.stringify(payload, null, 0)}
     function emsPrintExam(pk, ck, examId) {
         const exam = getCachedExamById(pk, ck, examId);
         if (!exam) return;
-        // نعتمد على programKey/courseKey المحفوظتين فعلياً على مستند الامتحان
-        // نفسه كمرجع نهائي (بدل الاكتفاء بـ pk/ck الممرَّرتين للدالة)، حتى لا
-        // يُبنى رابط QR على ورقة الطباعة بمفتاح دورة غير مطابق لما حُفظ
-        // فعلياً (يحدث خصوصاً لامتحانات أُنشئت من بنك الأسئلة). كما نتجاهل ck
-        // الممرَّرة إن كانت مفتاحاً اصطناعياً (qbCk) خاصاً بكاش بنك الأسئلة
-        // لامتحانات بلا دورة، حتى لا يظهر هذا المفتاح الداخلي في ورقة الطباعة
         pk = exam.programKey || pk;
         ck = exam.courseKey || (qbIsDirectCourseKey(ck) ? '' : ck);
         const program = programsData[pk];
         const course  = (program?.courses||[]).find(c=>c.key===ck);
-        const typeInfo = EXAM_TYPES.find(t=>t.key===exam.examType)||EXAM_TYPES[0];
         const questions = exam.questions || [];
         const total = exam.totalMark || questions.reduce((s,q)=>s+(+q.mark||0),0);
 
-        // نبني كل مجموعة أسئلة (حسب النوع) ككتلة HTML منفصلة، ثم نوزّع
-        // الكتل يدوياً على عمودين متوازنين (بدل الاعتماد على خاصية
-        // column-count في CSS، التي لا تُطبَّق بشكل موثوق عند الطباعة
-        // الفعلية عبر window.print() في كثير من المتصفحات وتُظهر كل
-        // الأسئلة في عمود واحد تحت بعضها رغم ظهورها بشكل صحيح في التبويب)
-        // عدّاد تسلسلي مستقل عن ترتيب الإدخال الأصلي: يُرقّم الأسئلة بالتتابع
-        // ١، ٢، ٣... حسب ترتيب ظهورها الفعلي في ورقة الطباعة (بعد التجميع
-        // حسب النوع)، وليس حسب رقمها وقت إنشاء/وضع الامتحان
         let qPrintNumber = 0;
         const groupBlocks = groupQuestionsByType(questions).map(group => {
             const itemsHtml = group.indexes.map(i => {
                 const q = questions[i];
                 qPrintNumber++;
+                const qKey = String(q.id || ('q_' + i));
                 let bodyHtml = '';
                 if (q.type === 'tf') {
-                    bodyHtml = `<div style="display:flex;gap:16px;margin-top:8px"><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ صح</span><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ خطأ</span></div>`;
+                    bodyHtml = `<div class="q-tf-wrap" style="display:flex;gap:16px;margin-top:8px"><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ صح</span><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ خطأ</span></div>`;
                 } else if (q.type === 'mcq' && q.options) {
-                    // عرض الاختيارات صفين اثنين في كل سطر: A,B ثم C,D وهكذا
-                    bodyHtml = `<div style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px">${q.options.map((o,j)=>`<div style="display:flex;align-items:center;gap:8px"><span style="width:22px;height:22px;border:1px solid #999;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0">${String.fromCharCode(65+j)}</span><span>${o}</span></div>`).join('')}</div>`;
+                    bodyHtml = `<div class="q-mcq-grid" data-default-cols="2" style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px">${q.options.map((o,j)=>`<div class="q-mcq-opt" style="display:flex;align-items:center;gap:8px"><span class="q-opt-letter" style="width:22px;height:22px;border:1px solid #999;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:0.9em;flex-shrink:0">${String.fromCharCode(65+j)}</span><span>${o}</span></div>`).join('')}</div>`;
                 } else if (q.type === 'enum') {
-                    bodyHtml = `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${(q.items||[]).map((_,j)=>`<div style="display:flex;align-items:center;gap:8px"><span>${j+1}.</span><span style="flex:1;border-bottom:1px solid #ddd;min-height:20px;display:block"></span></div>`).join('')}</div>`;
+                    bodyHtml = `<div class="q-enum-wrap" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${(q.items||[]).map((_,j)=>`<div style="display:flex;align-items:center;gap:8px"><span>${j+1}.</span><span style="flex:1;border-bottom:1px solid #ddd;min-height:20px;display:block"></span></div>`).join('')}</div>`;
                 } else if (q.type === 'essay') {
                     if (q.requirements && q.requirements.length) {
-                        bodyHtml = `<div style="margin-top:8px">${q.requirements.map((r,ri)=>`
-                          <div style="margin-top:${ri===0?'0':'10px'}">
-                            <p style="font-size:12px;font-weight:600;margin:0 0 4px">الطلب ${ri+1}: ${r.text}</p>
-                            ${Array.from({length: Math.max(0, r.lines||0)}).map(()=>`<div style="border-bottom:1px solid #ccc;height:22px"></div>`).join('')}
+                        bodyHtml = `<div class="q-essay-reqs" style="margin-top:8px">${q.requirements.map((r,ri)=>`
+                          <div class="q-essay-req" data-base-lines="${Math.max(0, r.lines||0)}" style="margin-top:${ri===0?'0':'10px'}">
+                            <p style="font-size:0.98em;font-weight:600;margin:0 0 4px">الطلب ${ri+1}: ${r.text}</p>
+                            <div class="q-essay-lines">${Array.from({length: Math.max(0, r.lines||0)}).map(()=>`<div class="q-line" style="border-bottom:1px solid #ccc;height:22px"></div>`).join('')}</div>
                           </div>`).join('')}</div>`;
                     } else {
-                        bodyHtml = `<div style="margin-top:8px;min-height:60px;border:1px dashed #ccc;border-radius:6px;padding:6px"></div>`;
+                        bodyHtml = `<div class="q-essay-box" data-base-h="60" style="margin-top:8px;min-height:60px;border:1px dashed #ccc;border-radius:6px;padding:6px"></div>`;
                     }
                 } else if (q.type === 'match' && q.leftItems) {
-                    // العمود الأيمن (الأصغر): عبارات مرقّمة تُستخدم كإجابات
-                    // العمود الأيسر (الأكبر): العناصر المطلوب وصلها، مع مساحة فارغة
-                    // ليكتب الطالب فيها رقم العبارة المناسبة من العمود الأيمن
-                    bodyHtml = `<div style="margin-top:8px;display:flex;gap:16px">
+                    bodyHtml = `<div class="q-match-wrap" style="margin-top:8px;display:flex;gap:16px">
                       <div style="flex:1">
-                        <strong style="font-size:11px;color:#6b7280">العبارات</strong>
-                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${(q.rightItems||[]).map((r,ri)=>`<div style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:12px"><strong>${ri+1}.</strong> ${r}</div>`).join('')}</div>
+                        <strong style="font-size:0.9em;color:#6b7280">العبارات</strong>
+                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${(q.rightItems||[]).map((r,ri)=>`<div style="padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.95em"><strong>${ri+1}.</strong> ${r}</div>`).join('')}</div>
                       </div>
                       <div style="flex:1">
-                        <strong style="font-size:11px;color:#6b7280">العناصر (اكتب رقم العبارة المناسبة)</strong>
-                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${q.leftItems.map(l=>`<div style="display:flex;align-items:center;gap:8px"><span style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:12px">${l}</span><span style="width:34px;height:26px;border:1px solid #999;border-radius:4px;flex-shrink:0"></span></div>`).join('')}</div>
+                        <strong style="font-size:0.9em;color:#6b7280">العناصر (اكتب رقم العبارة المناسبة)</strong>
+                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${q.leftItems.map(l=>`<div style="display:flex;align-items:center;gap:8px"><span style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.95em">${l}</span><span style="width:34px;height:26px;border:1px solid #999;border-radius:4px;flex-shrink:0"></span></div>`).join('')}</div>
                       </div>
                     </div>`;
                 }
-                // تقدير طول محتوى السؤال (عدد الأسطر تقريباً): الأسئلة الطويلة
-                // (مقالي بمتطلبات متعددة الأسطر، أو تعداد/مطابقة بعناصر كثيرة)
-                // قد لا تتسع في المساحة المتبقية من الصفحة الحالية، فإذا مُنع
-                // انقسامها بالكامل (break-inside: avoid) فإنها تُدفَع كاملة إلى
-                // الصفحة التالية تاركةً فراغاً كبيراً في أسفل الصفحة الحالية.
-                // لذا نسمح لهذه الأسئلة الطويلة فقط بالانقسام عبر الصفحات
-                // (بينما تبقى الأسئلة القصيرة العادية غير قابلة للانقسام
-                // حفاظاً على تماسكها البصري)
                 let approxLines = 0;
                 if (q.type === 'essay' && q.requirements && q.requirements.length) {
                     approxLines = q.requirements.reduce((s,r)=>s+(r.lines||0)+1, 0);
@@ -36158,14 +36132,14 @@ ${JSON.stringify(payload, null, 0)}
                     approxLines = Math.max((q.leftItems||[]).length, (q.rightItems||[]).length);
                 }
                 const qBlockClass = approxLines > 10 ? 'exam-print-q exam-print-q--flow' : 'exam-print-q';
-                return `<div class="${qBlockClass}">
-              <div style="display:flex;align-items:flex-start;gap:8px">
-                <span style="background:#0790AC;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;margin-top:1px">${qPrintNumber}</span>
-                <p style="font-weight:700;font-size:12px;line-height:1.55;margin:0;flex:1;white-space:pre-line">${q.text}
-                  <span style="font-size:9.5px;background:#f1f5f9;color:#334155;padding:1.5px 7px;border-radius:10px;white-space:nowrap;font-weight:600;margin-inline-start:6px">${q.mark} علامة</span>
+                return `<div class="${qBlockClass}" data-qkey="${qKey}" data-qnum="${qPrintNumber}" data-qtype="${q.type}">
+              <div class="q-head-row" style="display:flex;align-items:flex-start;gap:8px">
+                <span class="q-num-badge">${qPrintNumber}</span>
+                <p class="q-text-el">${q.text}
+                  <span class="q-mark-badge">${q.mark} علامة</span>
                 </p>
               </div>
-              ${bodyHtml ? `<div style="margin-inline-start:30px;margin-top:4px;font-size:11.5px;line-height:1.5">${bodyHtml}</div>` : ''}
+              ${bodyHtml ? `<div class="q-body-wrap">${bodyHtml}</div>` : ''}
             </div>`;
             });
             const headingHtml = `<h4 class="exam-group-title">${group.typeInfo.ar}</h4>`;
@@ -36183,17 +36157,12 @@ ${JSON.stringify(payload, null, 0)}
             };
         });
 
-        // إلغاء التقسيم الطولي إلى عمودين: الأسئلة تُعرض متتالية في عمود واحد
         const questionsHtml = groupBlocks.map(g => g.html).join('');
 
-        // رابط رمز QR — بنفس صيغة الروابط التي يفهمها ماسح QR الداخلي للبرنامج
-        // (program/course/exam)، بحيث يفتح مسحه مباشرة نموذج مراجعة الامتحان.
-        // pk و ck هنا مُصفّاتان مسبقاً (أعلى الدالة) من أي مفتاح اصطناعي، لذا
-        // يكفي وجود برنامج + معرّف امتحان محفوظ لتوليد رابط صالح دائماً —
-        // بما في ذلك امتحانات وضع "إضافة متدرب" المباشر بدون دورة (ck فارغة)
         const hasValidQR = !!(exam.id && pk);
         const qrDeepLink = hasValidQR ? getExamProfileURL(pk, ck, exam.id) : '';
         const qrCodeUrl  = hasValidQR ? `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(qrDeepLink)}` : '';
+        const safeExamStorageId = String(exam.id || (pk + '_' + ck + '_' + (exam.subjectName || 'exam'))).replace(/[^a-zA-Z0-9_\-]/g, '_');
 
         const win = window.open('','_blank');
         win.document.write(`<!DOCTYPE html>
@@ -36203,99 +36172,382 @@ ${JSON.stringify(payload, null, 0)}
 <title>نموذج امتحان — ${program?.title||''}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@400;600;700&family=Tajawal:wght@400;500;700&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style id="dynamicPageStyle">
+  @page { size: A4 portrait; margin: 0; }
+</style>
 <style>
-  @page {
-    size: A4 portrait;
-    margin: 0;
+  :root {
+    --accent: #0790AC;
+    --accent-bg: #e0f4f7;
+    --font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+    --q-font-size: 12px;
+    --q-line-height: 1.5;
+    --page-w: 210mm;
+    --page-h: 293mm;
+    --pad-t: 10mm;
+    --pad-x: 12mm;
+    --pad-b: 8mm;
   }
+  * {
+    box-sizing:border-box; margin:0; padding:0;
+    font-family: var(--font-family);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+  }
+  html, body { font-family: var(--font-family); direction: rtl; }
+  body { font-size: var(--q-font-size); line-height: var(--q-line-height); color: #1e293b; background:#e2e8f0; }
+
+  /* ── تخطيط نافذة المعاينة (الشريط الجانبي + الصفحات) ── */
+  .designer-shell { display: flex; min-height: 100vh; align-items: flex-start; }
+  .designer-sidebar {
+    width: 305px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    background: #fff; border-inline-end: 1px solid #cbd5e1; padding: 14px;
+    box-shadow: -4px 0 16px rgba(15,23,42,0.06); z-index: 100;
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif !important;
+    font-size: 12.5px; color: #0f172a;
+  }
+  .designer-sidebar * { font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif !important; }
+  .ds-title { font-size: 14.5px; font-weight: 700; color: #0790AC; display:flex; align-items:center; justify-content:space-between; margin-bottom: 10px; }
+  .ds-actions { display:flex; gap:8px; margin-bottom: 12px; }
+  .ds-btn {
+    border: none; border-radius: 8px; padding: 8px 12px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: opacity .15s, transform .1s; display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  }
+  .ds-btn:hover { opacity: .92; }
+  .ds-btn:active { transform: scale(.98); }
+  .ds-btn-primary { background: #0790AC; color: #fff; flex: 1; }
+  .ds-btn-ghost { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+  .ds-btn-danger { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .ds-btn-sm { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+  .ds-card {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px;
+    padding: 10px; margin-bottom: 10px;
+  }
+  .ds-card-q { background: #ecfeff; border: 1.5px solid #06b6d4; }
+  .ds-card h5 { font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 8px; display:flex; align-items:center; justify-content:space-between; }
+  .ds-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom: 7px; }
+  .ds-row:last-child { margin-bottom: 0; }
+  .ds-row label { font-size: 11px; color: #475569; font-weight: 600; }
+  .ds-field { margin-bottom: 7px; }
+  .ds-field label { display:block; font-size: 11px; color: #475569; font-weight: 600; margin-bottom: 3px; }
+  .ds-select, .ds-input {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px;
+    font-size: 11.5px; background: #fff; color: #0f172a;
+  }
+  .ds-range { width: 100%; accent-color: #0790AC; cursor: pointer; }
+  .ds-swatches { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+  .ds-swatch {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer;
+  }
+  .ds-presets { display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
+  .ds-check { display:flex; align-items:center; gap:6px; font-size: 11px; color: #334155; font-weight: 600; cursor:pointer; margin-bottom: 5px; }
+  .ds-check input { accent-color: #0790AC; width: 14px; height: 14px; cursor:pointer; }
+  .ds-hint { font-size: 10.5px; color: #64748b; background: #f1f5f9; border-radius: 6px; padding: 6px 8px; line-height: 1.45; }
+  .ds-hidden-list { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .ds-color-pair { display:flex; align-items:center; gap:5px; }
+  .ds-color-pair input[type=color] { width: 28px; height: 24px; border: 1px solid #cbd5e1; border-radius: 5px; padding: 1px; background:#fff; cursor:pointer; }
+
+  .preview-stage { flex: 1; padding: 18px 14px; overflow-x: auto; min-width: 0; }
+  .print-pages-host { display: flex; flex-direction: column; align-items: center; }
+
+  /* ── صفحات الطباعة الفعلية ── */
   .print-page {
-    width: 210mm;
-    height: 293mm;
-    max-height: 293mm;
-    padding: 10mm 12mm 8mm 12mm;
-    margin: 0 auto;
+    position: relative;
+    width: var(--page-w);
+    height: var(--page-h);
+    max-height: var(--page-h);
+    padding: var(--pad-t) var(--pad-x) var(--pad-b) var(--pad-x);
+    margin: 0 auto 18px auto;
     background: #fff;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    box-shadow: 0 4px 24px rgba(15,23,42,0.14);
     page-break-after: always;
     break-after: page;
     page-break-inside: avoid;
     break-inside: avoid;
   }
-  .print-page:last-child {
-    page-break-after: auto;
-    break-after: auto;
+  .print-page:last-child { page-break-after: auto; break-after: auto; margin-bottom: 0; }
+  .print-page-header-num {
+    display: none; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 8px;
+    font-size: 9.5px; color: #64748b; flex-shrink: 0;
   }
-  .print-page-body {
-    flex: 1;
-    min-height: 0;
-  }
+  .print-page-header-num .pf-num { font-weight: 700; color: var(--accent); font-size: 10px; }
+  .print-page-body { flex: 1; min-height: 0; position: relative; z-index: 1; }
   .print-page-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-top: 1px solid #cbd5e1;
-    padding-top: 4px;
-    margin-top: 6px;
-    font-size: 9.5px;
-    color: #64748b;
-    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid #cbd5e1; padding-top: 4px; margin-top: 6px;
+    font-size: 9.5px; color: #64748b; flex-shrink: 0; position: relative; z-index: 1;
   }
-  .print-page-footer .pf-num {
-    font-weight: 700;
-    color: #0790AC;
-    font-size: 10px;
+  .print-page-footer .pf-num { font-weight: 700; color: var(--accent); font-size: 10px; }
+  .print-watermark {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    pointer-events: none; z-index: 0; overflow: hidden;
   }
-  @media screen {
-    body { background: #e2e8f0; padding: 14px 0; }
-    .print-page { box-shadow: 0 4px 24px rgba(15,23,42,0.14); margin-bottom: 16px; }
+  .print-watermark span {
+    font-size: 64px; font-weight: 700; color: rgba(15,23,42,0.06);
+    transform: rotate(-28deg); white-space: nowrap; user-select: none;
   }
-  * {
-    box-sizing:border-box; margin:0; padding:0;
-    font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-    color-adjust: exact;
-  }
-  html, body { font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; }
-  body { padding: 4px 6px; font-size: 12px; line-height: 1.5; color: #1e293b; background:#fff; }
+
+  /* ── عناصر الامتحان ── */
   .exam-print-qr { width: 58px; text-align:center; flex-shrink:0; }
   .exam-print-qr img { width: 58px; height: 58px; display:block; }
   .exam-print-qr span { display:block; font-size:7px; color:#94a3b8; margin-top:2px; }
-  .header { border: 2px solid #0790AC; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
+  .header { border: 2px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
   .header-top { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #e2e8f0; padding-bottom:8px; margin-bottom:8px; }
-  .logo-area { font-size:17px; font-weight:700; color:#0790AC; }
+  .logo-area { font-size:17px; font-weight:700; color: var(--accent); }
   .logo-area span { display:block; font-size:10.5px; font-weight:500; color:#64748b; margin-top:1px; }
   .header-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px 12px; }
   .info-cell .label { font-size:9.5px; color:#64748b; margin-bottom:1px; }
   .info-cell .value { font-weight:600; font-size:11.5px; color:#0f172a; }
+  .total-val { color: var(--accent); font-size: 16px; }
   .student-box { border: 1px solid #cbd5e1; border-radius:6px; padding:7px 14px; margin-bottom:12px; display:flex; gap:20px; break-inside: avoid; page-break-inside: avoid; }
   .student-box .field { flex:1; border-bottom:1px solid #94a3b8; padding-bottom:3px; min-height:24px; }
   .student-box .field .label { font-size:9.5px; color:#64748b; }
-  h3.section { font-size:13px; font-weight:700; color:#0790AC; margin-bottom:10px; border-bottom:2px solid #e0f4f7; padding-bottom:4px; break-after: avoid; page-break-after: avoid; }
+  h3.section { font-size:13px; font-weight:700; color: var(--accent); margin-bottom:10px; border-bottom:2px solid var(--accent-bg); padding-bottom:4px; break-after: avoid; page-break-after: avoid; }
   .exam-type-group { margin-bottom:12px; }
   .exam-group-lead { display:block; break-inside:avoid; page-break-inside:avoid; }
-  .exam-group-title { font-size:12px; font-weight:700; color:#0790AC; background:#e0f4f7; padding:5px 11px; border-radius:6px; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }
-  .exam-print-q { display:block; break-inside:avoid; page-break-inside:avoid; padding-bottom:9px; margin-bottom:9px; border-bottom:1px dashed #cbd5e1; orphans:3; widows:3; }
-  .exam-type-group > .exam-print-q:last-child { border-bottom:none; margin-bottom:2px; padding-bottom:4px; }
-  .exam-group-lead:last-child > .exam-print-q { border-bottom:none; margin-bottom:2px; padding-bottom:4px; }
+  .exam-group-title { font-size:12px; font-weight:700; color: var(--accent); background: var(--accent-bg); padding:5px 11px; border-radius:6px; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }
+  .exam-print-q {
+    display:block; break-inside:avoid; page-break-inside:avoid;
+    padding: 4px 6px 9px 6px; margin-bottom:9px; border-bottom:1px dashed #cbd5e1;
+    border-radius: 6px; cursor: pointer; position: relative; transition: box-shadow .12s;
+    font-size: var(--q-font-size); line-height: var(--q-line-height);
+  }
+  .q-num-badge {
+    background: var(--accent); color:#fff; width:22px; height:22px; border-radius:50%;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; flex-shrink:0; margin-top:1px;
+  }
+  .q-text-el { font-weight:700; font-size:1em; line-height: var(--q-line-height); margin:0; flex:1; white-space:pre-line; }
+  .q-mark-badge { font-size:0.8em; background:#f1f5f9; color:#334155; padding:1.5px 7px; border-radius:10px; white-space:nowrap; font-weight:600; margin-inline-start:6px; }
+  .q-body-wrap { margin-inline-start:30px; margin-top:4px; font-size:0.95em; line-height: var(--q-line-height); }
   .exam-print-q--flow { break-inside:auto; page-break-inside:auto; }
   .exam-print-warning { border:1.5px dashed #dc2626; border-radius:6px; padding:6px 12px; margin-bottom:12px; background:#fef2f2; color:#b91c1c; font-size:10.5px; font-weight:600; line-height:1.55; text-align:center; break-inside: avoid; page-break-inside: avoid; }
-  .exam-print-end { text-align:center; font-weight:700; font-size:12.5px; color:#0790AC; margin-top:16px; padding-top:10px; border-top:2px solid #e0f4f7; break-inside: avoid; page-break-inside: avoid; }
-  @media print {
-    body { padding:0; }
-    * {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-      color-adjust: exact !important;
-      font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif !important;
+  .exam-print-end { text-align:center; font-weight:700; font-size:12.5px; color: var(--accent); margin-top:16px; padding-top:10px; border-top:2px solid var(--accent-bg); break-inside: avoid; page-break-inside: avoid; }
+
+  /* ── تفاعل المعاينة (لا يظهر في الطباعة) ── */
+  @media screen {
+    .exam-print-q:hover { box-shadow: 0 0 0 1.5px #94a3b8; }
+    .exam-print-q.is-selected { box-shadow: 0 0 0 2px #06b6d4 !important; }
+    .exam-print-q.has-custom::after {
+      content: 'مخصّص'; position: absolute; top: 2px; inset-inline-end: 6px;
+      font-size: 9px; font-weight: 700; color: #0e7490; background: #cffafe;
+      padding: 1px 5px; border-radius: 4px; font-family: 'IBM Plex Sans Arabic', sans-serif !important;
     }
+  }
+  body.bw-mode { --accent: #111827 !important; --accent-bg: #f1f5f9 !important; }
+  body.bw-mode .exam-print-warning { border-color:#334155 !important; background:#f8fafc !important; color:#0f172a !important; }
+  body.hide-marks .q-mark-badge { display: none !important; }
+  body.hide-qr .exam-print-qr { display: none !important; }
+  body.hide-logo .logo-area { visibility: hidden !important; }
+  body.hide-warning .exam-print-warning { display: none !important; }
+  body.hide-student .student-box { display: none !important; }
+  body.hide-end .exam-print-end { display: none !important; }
+  body.num-pos-header .print-page-header-num { display: flex !important; }
+  body.num-pos-header .print-page-footer { display: none !important; }
+  body.num-pos-none .print-page-header-num, body.num-pos-none .print-page-footer { display: none !important; }
+  body.mcq-1col .q-mcq-grid { grid-template-columns: 1fr !important; }
+
+  @media print {
+    body { background: #fff !important; padding: 0 !important; }
+    .designer-sidebar { display: none !important; }
+    .designer-shell { display: block !important; }
+    .preview-stage { padding: 0 !important; overflow: visible !important; }
+    .print-page { box-shadow: none !important; margin: 0 auto !important; }
+    .exam-print-q:hover, .exam-print-q.is-selected { box-shadow: none !important; }
+    .exam-print-q.has-custom::after { display: none !important; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
   }
 </style>
 </head>
 <body>
+
+<div class="designer-shell">
+  <aside class="designer-sidebar" id="designerSidebar">
+    <div class="ds-title">
+      <span>إعدادات تصدير الامتحان</span>
+      <span id="pageCountPill" style="font-size:10.5px;background:#e0f4f7;color:#0790AC;padding:2px 8px;border-radius:10px">—</span>
+    </div>
+    <div class="ds-actions">
+      <button type="button" class="ds-btn ds-btn-primary" id="btnDoPrint">طباعة / PDF</button>
+      <button type="button" class="ds-btn ds-btn-ghost" id="btnResetAll" title="إعادة تعيين جميع الإعدادات">إعادة</button>
+    </div>
+
+    <div class="ds-card ds-card-q" id="qCustomCard" style="display:none">
+      <h5>
+        <span id="qCustomTitle">تخصيص السؤال</span>
+        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" id="btnCloseQCard">إغلاق</button>
+      </h5>
+      <div class="ds-field">
+        <label>حجم خط هذا السؤال: <strong id="qFontVal">افتراضي</strong></label>
+        <div style="display:flex;align-items:center;gap:5px">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" id="btnQFontMinus">A-</button>
+          <input type="range" class="ds-range" id="qFontRange" min="8.5" max="18" step="0.5" value="12">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" id="btnQFontPlus">A+</button>
+        </div>
+      </div>
+      <div class="ds-row">
+        <label>لون نص السؤال</label>
+        <div class="ds-color-pair">
+          <input type="color" id="qTextColor" value="#1e293b">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-clear-q="textColor">×</button>
+        </div>
+      </div>
+      <div class="ds-row">
+        <label>لون دائرة الرقم</label>
+        <div class="ds-color-pair">
+          <input type="color" id="qBadgeColor" value="#0790AC">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-clear-q="badgeColor">×</button>
+        </div>
+      </div>
+      <div class="ds-row">
+        <label>لون خلفية السؤال</label>
+        <div class="ds-color-pair">
+          <input type="color" id="qBgColor" value="#f0f9ff">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-clear-q="bgColor">×</button>
+        </div>
+      </div>
+      <div class="ds-field">
+        <label>المسافة أسفل السؤال: <strong id="qMarginVal">9px</strong></label>
+        <input type="range" class="ds-range" id="qMarginRange" min="0" max="28" step="1" value="9">
+      </div>
+      <div class="ds-row" id="qEssayLinesRow" style="display:none">
+        <label>تعديل أسطر الإجابة</label>
+        <div style="display:flex;align-items:center;gap:5px">
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" id="btnQLinesMinus">-</button>
+          <span id="qLinesDeltaVal" style="font-size:11px;font-weight:700;min-width:24px;text-align:center">0</span>
+          <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" id="btnQLinesPlus">+</button>
+        </div>
+      </div>
+      <div class="ds-field" id="qMcqColsRow" style="display:none">
+        <label>عرض الاختيارات لهذا السؤال</label>
+        <select class="ds-select" id="qMcqCols">
+          <option value="auto">حسب الإعداد العام</option>
+          <option value="1">عمود واحد</option>
+          <option value="2">عمودان</option>
+        </select>
+      </div>
+      <label class="ds-check"><input type="checkbox" id="qBreakBefore"> بدء في صفحة جديدة قبل هذا السؤال</label>
+      <label class="ds-check"><input type="checkbox" id="qHidden"> إخفاء هذا السؤال من الطباعة</label>
+      <button type="button" class="ds-btn ds-btn-danger ds-btn-sm" id="btnResetQ" style="width:100%;margin-top:4px">إعادة تعيين هذا السؤال</button>
+    </div>
+
+    <div class="ds-hint" id="qHintBox" style="margin-bottom:10px">
+      انقر على <strong>أي سؤال</strong> في المعاينة لتصغيره أو تكبيره أو تغيير لونه وخلفيته أو أسطر إجابته بشكل منفرد.
+      <div class="ds-hidden-list" id="hiddenQuestionsList"></div>
+    </div>
+
+    <div class="ds-card">
+      <h5>قوالب سريعة</h5>
+      <div class="ds-presets">
+        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-preset="default">قياسي ملون</button>
+        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-preset="bw">أبيض وأسود</button>
+        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-preset="compact">مضغوط اقتصادي</button>
+        <button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-preset="spacious">رسمي مريح</button>
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <h5>الخط والنصوص</h5>
+      <div class="ds-field">
+        <label>نوع الخط</label>
+        <select class="ds-select" id="optFont">
+          <option value="IBM Plex Sans Arabic">IBM Plex Sans Arabic (موصى به)</option>
+          <option value="Cairo">Cairo</option>
+          <option value="Tajawal">Tajawal</option>
+          <option value="Amiri">Amiri (نسخ رسمي)</option>
+        </select>
+      </div>
+      <div class="ds-field">
+        <label>حجم الخط العام: <strong id="optFontSizeVal">12px</strong></label>
+        <input type="range" class="ds-range" id="optFontSize" min="9.5" max="15" step="0.5" value="12">
+      </div>
+      <div class="ds-field">
+        <label>تباعد الأسطر: <strong id="optLineHVal">1.5</strong></label>
+        <input type="range" class="ds-range" id="optLineH" min="1.25" max="1.9" step="0.05" value="1.5">
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <h5>الألوان والورق</h5>
+      <div class="ds-row">
+        <label>اللون الرئيسي</label>
+        <div class="ds-swatches">
+          <span class="ds-swatch" data-accent="#0790AC" style="background:#0790AC"></span>
+          <span class="ds-swatch" data-accent="#1e40af" style="background:#1e40af"></span>
+          <span class="ds-swatch" data-accent="#0f766e" style="background:#0f766e"></span>
+          <span class="ds-swatch" data-accent="#334155" style="background:#334155"></span>
+          <input type="color" id="optAccent" value="#0790AC" style="width:24px;height:22px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer">
+        </div>
+      </div>
+      <label class="ds-check"><input type="checkbox" id="optBW"> وضع أبيض وأسود اقتصادي</label>
+      <div class="ds-row">
+        <label style="flex:1">حجم الورق</label>
+        <select class="ds-select" id="optPaper" style="width:110px">
+          <option value="A4">A4</option>
+          <option value="Letter">Letter</option>
+          <option value="A5">A5</option>
+        </select>
+      </div>
+      <div class="ds-row">
+        <label style="flex:1">الهوامش</label>
+        <select class="ds-select" id="optMargin" style="width:110px">
+          <option value="narrow">ضيقة</option>
+          <option value="normal" selected>عادية</option>
+          <option value="wide">واسعة</option>
+        </select>
+      </div>
+      <div class="ds-row">
+        <label style="flex:1">الاختيار من متعدد</label>
+        <select class="ds-select" id="optMcqCols" style="width:110px">
+          <option value="2">عمودان</option>
+          <option value="1">عمود واحد</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <h5>العناصر والترقيم</h5>
+      <div class="ds-row">
+        <label style="flex:1">موضع رقم الصفحة</label>
+        <select class="ds-select" id="optNumPos" style="width:110px">
+          <option value="footer">الفوتر (أسفل)</option>
+          <option value="header">الهيدر (أعلى)</option>
+          <option value="none">إخفاء</option>
+        </select>
+      </div>
+      <div class="ds-row">
+        <label style="flex:1">صيغة الترقيم</label>
+        <select class="ds-select" id="optNumFmt" style="width:110px">
+          <option value="full">صفحة 1 من 4</option>
+          <option value="slash">1 / 4</option>
+        </select>
+      </div>
+      <div class="ds-field">
+        <label>علامة مائية (اختياري)</label>
+        <input type="text" class="ds-input" id="optWatermark" placeholder="مثال: نموذج A أو سري">
+      </div>
+      <label class="ds-check"><input type="checkbox" id="optShowMarks" checked> إظهار العلامة بجانب كل سؤال</label>
+      <label class="ds-check"><input type="checkbox" id="optShowLogo" checked> إظهار الشعار (MedBox. Edu)</label>
+      <label class="ds-check"><input type="checkbox" id="optShowQR" checked> إظهار رمز QR</label>
+      <label class="ds-check"><input type="checkbox" id="optShowWarning" checked> إظهار مربع التعليمات والتنبيهات</label>
+      <label class="ds-check"><input type="checkbox" id="optShowStudent" checked> إظهار خانة اسم الطالب والتوقيع</label>
+      <label class="ds-check"><input type="checkbox" id="optShowEnd" checked> إظهار عبارة «انتهت الأسئلة»</label>
+    </div>
+  </aside>
+
+  <main class="preview-stage">
+    <div id="printPagesHost" class="print-pages-host"></div>
+  </main>
+</div>
+
+<div id="rawExamSource" style="display:none">
 <div class="header">
   <div class="header-top">
     <div class="logo-area">MedBox. Edu <span>نظام إدارة الامتحانات</span></div>
@@ -36319,7 +36571,7 @@ ${JSON.stringify(payload, null, 0)}
     <div class="info-cell"><div class="label">رمز الدورة/ الدفعة</div><div class="value">${course?.code || ck || exam.subjectName || '—'}</div></div>
     <div class="info-cell"><div class="label">نوع الامتحان</div><div class="value">${esExamTypeLabel(exam)}</div></div>
     <div class="info-cell"><div class="label">مدة الامتحان</div><div class="value">${exam.duration||'—'} دقيقة</div></div>
-    <div class="info-cell"><div class="label">العلامة الكلية</div><div class="value" style="color:#0790AC;font-size:16px">${total}</div></div>
+    <div class="info-cell"><div class="label">العلامة الكلية</div><div class="value total-val">${total}</div></div>
     <div class="info-cell"><div class="label">المدرب / المدرس الأساسي</div><div class="value">${exam.mainTrainer||course?.mainTrainer||'—'}</div></div>
   </div>
 </div>
@@ -36337,38 +36589,214 @@ ${JSON.stringify(payload, null, 0)}
 <h3 class="section"><i>✎</i> أسئلة الامتحان</h3>
 ${questionsHtml}
 <div class="exam-print-end">انتهت الأسئلة ..... بالتوفيق والنجاح لطلابنا الأعزاء</div>
+</div>
 
 <script>
 (function(){
   const SUBJECT_LABEL = ${JSON.stringify('MedBox. Edu' + (exam.subjectName ? ' — ' + exam.subjectName : ''))};
+  const OPTS_KEY = 'medbox_exam_print_opts_v1';
+  const QSTYLES_KEY = ${JSON.stringify('medbox_exam_qstyles_' + safeExamStorageId)};
 
-  function paginateAndPrint() {
-    // جمع الكتل القابلة للترتيب (يُفكّ كل .exam-type-group إلى قيادته + بقية الأسئلة)
-    const blocks = [];
-    Array.from(document.body.children).forEach(el => {
-      if (el.tagName === 'SCRIPT') return;
-      if (el.classList.contains('exam-type-group')) {
-        Array.from(el.children).forEach(child => blocks.push(child));
+  const DEFAULT_OPTS = {
+    font: 'IBM Plex Sans Arabic',
+    fontSize: 12,
+    lineHeight: 1.5,
+    accent: '#0790AC',
+    bw: false,
+    paper: 'A4',
+    margin: 'normal',
+    mcqCols: '2',
+    numPos: 'footer',
+    numFmt: 'full',
+    watermark: '',
+    showMarks: true,
+    showLogo: true,
+    showQR: true,
+    showWarning: true,
+    showStudent: true,
+    showEnd: true
+  };
+
+  const PAPER_DIMS = {
+    A4: { w: '210mm', h: '293mm', css: 'A4 portrait' },
+    Letter: { w: '215.9mm', h: '275mm', css: 'letter portrait' },
+    A5: { w: '148mm', h: '206mm', css: 'A5 portrait' }
+  };
+  const MARGINS = {
+    narrow: { t: '6mm', x: '7mm', b: '6mm' },
+    normal: { t: '10mm', x: '12mm', b: '8mm' },
+    wide: { t: '14mm', x: '16mm', b: '12mm' }
+  };
+
+  function loadJson(key, fallback) {
+    try { const raw = localStorage.getItem(key); return raw ? Object.assign({}, fallback, JSON.parse(raw)) : Object.assign({}, fallback); }
+    catch(e) { return Object.assign({}, fallback); }
+  }
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch(e) {}
+  }
+
+  let opts = loadJson(OPTS_KEY, DEFAULT_OPTS);
+  let qStyles = loadJson(QSTYLES_KEY, {});
+  let selectedQKey = null;
+
+  // حفظ القوالب الأصلية للكتل مرة واحدة
+  const rawSource = document.getElementById('rawExamSource');
+  const masterBlocks = [];
+  Array.from(rawSource.children).forEach(el => {
+    if (el.classList.contains('exam-type-group')) {
+      const lead = el.querySelector('.exam-group-lead');
+      const heading = lead ? lead.querySelector('.exam-group-title') : null;
+      const qs = Array.from(el.querySelectorAll('.exam-print-q'));
+      masterBlocks.push({ type: 'group', headingHtml: heading ? heading.outerHTML : '', questions: qs.map(q => q.cloneNode(true)) });
+    } else {
+      masterBlocks.push({ type: 'block', node: el.cloneNode(true) });
+    }
+  });
+  rawSource.remove();
+
+  function hexToTint(hex) {
+    try {
+      const h = hex.replace('#','');
+      const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+      return 'rgba(' + r + ',' + g + ',' + b + ',0.11)';
+    } catch(e) { return '#e0f4f7'; }
+  }
+
+  function applyGlobalCSS() {
+    const root = document.documentElement;
+    const p = PAPER_DIMS[opts.paper] || PAPER_DIMS.A4;
+    const m = MARGINS[opts.margin] || MARGINS.normal;
+    document.getElementById('dynamicPageStyle').textContent = '@page { size: ' + p.css + '; margin: 0; }';
+    root.style.setProperty('--font-family', "'" + opts.font + "', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif");
+    root.style.setProperty('--q-font-size', opts.fontSize + 'px');
+    root.style.setProperty('--q-line-height', String(opts.lineHeight));
+    root.style.setProperty('--accent', opts.accent);
+    root.style.setProperty('--accent-bg', hexToTint(opts.accent));
+    root.style.setProperty('--page-w', p.w);
+    root.style.setProperty('--page-h', p.h);
+    root.style.setProperty('--pad-t', m.t);
+    root.style.setProperty('--pad-x', m.x);
+    root.style.setProperty('--pad-b', m.b);
+
+    const b = document.body;
+    b.classList.toggle('bw-mode', !!opts.bw);
+    b.classList.toggle('hide-marks', !opts.showMarks);
+    b.classList.toggle('hide-qr', !opts.showQR);
+    b.classList.toggle('hide-logo', !opts.showLogo);
+    b.classList.toggle('hide-warning', !opts.showWarning);
+    b.classList.toggle('hide-student', !opts.showStudent);
+    b.classList.toggle('hide-end', !opts.showEnd);
+    b.classList.toggle('num-pos-header', opts.numPos === 'header');
+    b.classList.toggle('num-pos-none', opts.numPos === 'none');
+    b.classList.toggle('mcq-1col', opts.mcqCols === '1');
+  }
+
+  function applyQuestionStyle(qEl) {
+    const qKey = qEl.dataset.qkey;
+    const st = qStyles[qKey] || {};
+    let hasCustom = false;
+
+    if (st.fontSize) { qEl.style.fontSize = st.fontSize + 'px'; hasCustom = true; }
+    if (st.marginBottom !== undefined && st.marginBottom !== null) {
+      qEl.style.marginBottom = st.marginBottom + 'px';
+      qEl.style.paddingBottom = Math.max(3, st.marginBottom) + 'px';
+      hasCustom = true;
+    }
+    if (st.bgColor) { qEl.style.background = st.bgColor; hasCustom = true; }
+    if (st.textColor) {
+      const txt = qEl.querySelector('.q-text-el');
+      if (txt) txt.style.color = st.textColor;
+      hasCustom = true;
+    }
+    if (st.badgeColor) {
+      const badge = qEl.querySelector('.q-num-badge');
+      if (badge) badge.style.background = st.badgeColor;
+      hasCustom = true;
+    }
+    if (st.mcqCols === '1' || st.mcqCols === '2') {
+      const grid = qEl.querySelector('.q-mcq-grid');
+      if (grid) grid.style.setProperty('grid-template-columns', st.mcqCols === '1' ? '1fr' : '1fr 1fr', 'important');
+      hasCustom = true;
+    }
+    if (st.linesDelta) {
+      const reqs = qEl.querySelectorAll('.q-essay-req');
+      if (reqs.length) {
+        reqs.forEach(req => {
+          const base = parseInt(req.dataset.baseLines || '0', 10);
+          const count = Math.max(0, base + st.linesDelta);
+          const linesHost = req.querySelector('.q-essay-lines');
+          if (linesHost) {
+            linesHost.innerHTML = Array.from({length: count}).map(() => '<div class="q-line" style="border-bottom:1px solid #ccc;height:22px"></div>').join('');
+          }
+        });
       } else {
-        blocks.push(el);
+        const box = qEl.querySelector('.q-essay-box');
+        if (box) {
+          const baseH = parseInt(box.dataset.baseH || '60', 10);
+          box.style.minHeight = Math.max(24, baseH + st.linesDelta * 22) + 'px';
+        }
+      }
+      hasCustom = true;
+    }
+    if (st.breakBefore) hasCustom = true;
+
+    qEl.classList.toggle('has-custom', hasCustom);
+    qEl.classList.toggle('is-selected', selectedQKey === qKey);
+    qEl.addEventListener('click', () => selectQuestion(qKey));
+  }
+
+  function renderHiddenList() {
+    const host = document.getElementById('hiddenQuestionsList');
+    host.innerHTML = '';
+    Object.keys(qStyles).forEach(k => {
+      if (qStyles[k] && qStyles[k].hidden) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ds-btn ds-btn-ghost ds-btn-sm';
+        btn.textContent = 'إظهار سؤال ' + (qStyles[k].qnum || k);
+        btn.onclick = () => {
+          delete qStyles[k].hidden;
+          saveJson(QSTYLES_KEY, qStyles);
+          repaginate();
+        };
+        host.appendChild(btn);
       }
     });
+  }
 
-    // قياس الارتفاع المتاح فعلياً لمحتوى الصفحة الواحدة (A4: 296.5mm - padding - footer)
+  function repaginate() {
+    applyGlobalCSS();
+    const host = document.getElementById('printPagesHost');
+    host.innerHTML = '';
+
+    // قياس الارتفاع المتاح فعلياً لمحتوى الصفحة الواحدة
     const probe = document.createElement('div');
     probe.className = 'print-page';
     probe.style.position = 'fixed';
     probe.style.top = '-99999px';
     probe.style.visibility = 'hidden';
-    probe.innerHTML = '<div class="print-page-body"></div><div class="print-page-footer"><span>' + SUBJECT_LABEL + '</span><span class="pf-num">صفحة 1 من 1</span><span></span></div>';
+    probe.innerHTML = '<div class="print-page-header-num"><span>' + SUBJECT_LABEL + '</span><span class="pf-num">صفحة 1 من 1</span></div><div class="print-page-body"></div><div class="print-page-footer"><span>' + SUBJECT_LABEL + '</span><span class="pf-num">صفحة 1 من 1</span><span></span></div>';
     document.body.appendChild(probe);
     const measuredH = probe.querySelector('.print-page-body').getBoundingClientRect().height;
     probe.remove();
-    const maxBodyH = measuredH > 400 ? measuredH - 8 : 980;
+    const maxBodyH = measuredH > 200 ? measuredH - 8 : 980;
 
+    const wmText = (opts.watermark || '').trim();
     const makePage = () => {
       const page = document.createElement('div');
       page.className = 'print-page';
+      if (wmText) {
+        const wm = document.createElement('div');
+        wm.className = 'print-watermark';
+        const span = document.createElement('span');
+        span.textContent = wmText;
+        wm.appendChild(span);
+        page.appendChild(wm);
+      }
+      const hdr = document.createElement('div');
+      hdr.className = 'print-page-header-num';
+      hdr.innerHTML = '<span>' + SUBJECT_LABEL + '</span><span class="pf-num"></span>';
       const body = document.createElement('div');
       body.className = 'print-page-body';
       const flow = document.createElement('div');
@@ -36377,56 +36805,291 @@ ${questionsHtml}
       const footer = document.createElement('div');
       footer.className = 'print-page-footer';
       footer.innerHTML = '<span>' + SUBJECT_LABEL + '</span><span class="pf-num"></span><span style="min-width:60px"></span>';
+      page.appendChild(hdr);
       page.appendChild(body);
       page.appendChild(footer);
       return page;
     };
 
+    // بناء الكتل النهائية مع مراعاة الأسئلة المخفية والفواصل الإجبارية
+    const blocks = [];
+    masterBlocks.forEach(item => {
+      if (item.type === 'block') {
+        blocks.push({ node: item.node.cloneNode(true), forceBreak: false });
+      } else {
+        const visibleQs = item.questions
+          .map(q => q.cloneNode(true))
+          .filter(q => !(qStyles[q.dataset.qkey] && qStyles[q.dataset.qkey].hidden));
+        if (!visibleQs.length) return;
+        visibleQs.forEach(applyQuestionStyle);
+
+        const lead = document.createElement('div');
+        lead.className = 'exam-group-lead';
+        lead.innerHTML = item.headingHtml;
+        lead.appendChild(visibleQs[0]);
+        blocks.push({ node: lead, forceBreak: !!(qStyles[visibleQs[0].dataset.qkey] && qStyles[visibleQs[0].dataset.qkey].breakBefore) });
+
+        for (let i = 1; i < visibleQs.length; i++) {
+          const qNode = visibleQs[i];
+          blocks.push({ node: qNode, forceBreak: !!(qStyles[qNode.dataset.qkey] && qStyles[qNode.dataset.qkey].breakBefore) });
+        }
+      }
+    });
+
     const pages = [];
     let curPage = makePage();
-    document.body.appendChild(curPage);
+    host.appendChild(curPage);
     pages.push(curPage);
 
     blocks.forEach(blk => {
-      const curFlow = curPage.querySelector('.print-flow');
-      curFlow.appendChild(blk);
-      if (curFlow.getBoundingClientRect().height > maxBodyH && curFlow.children.length > 1) {
-        // انقل الكتلة إلى صفحة جديدة
+      let curFlow = curPage.querySelector('.print-flow');
+      if (blk.forceBreak && curFlow.children.length > 0) {
         curPage = makePage();
-        document.body.appendChild(curPage);
+        host.appendChild(curPage);
         pages.push(curPage);
-        curPage.querySelector('.print-flow').appendChild(blk);
+        curFlow = curPage.querySelector('.print-flow');
+      }
+      curFlow.appendChild(blk.node);
+      if (curFlow.getBoundingClientRect().height > maxBodyH && curFlow.children.length > 1) {
+        curPage = makePage();
+        host.appendChild(curPage);
+        pages.push(curPage);
+        curPage.querySelector('.print-flow').appendChild(blk.node);
       }
     });
 
-    // إزالة أي حاوية فارغة متبقية حتى لا تتولّد صفحة بيضاء
-    Array.from(document.body.children).forEach(el => {
-      if (el.tagName !== 'SCRIPT' && !el.classList.contains('print-page')) {
-        el.remove();
-      }
-    });
     const validPages = pages.filter(pg => {
       const fl = pg.querySelector('.print-flow');
       if (!fl || fl.children.length === 0) { pg.remove(); return false; }
       return true;
     });
 
-    // ترقيم جميع الصفحات في الفوتر (صفحة X من Y)
     const totalPages = validPages.length;
     validPages.forEach((pg, idx) => {
-      const numEl = pg.querySelector('.pf-num');
-      if (numEl) numEl.textContent = 'صفحة ' + (idx + 1) + ' من ' + totalPages;
+      const label = opts.numFmt === 'slash' ? ((idx + 1) + ' / ' + totalPages) : ('صفحة ' + (idx + 1) + ' من ' + totalPages);
+      pg.querySelectorAll('.pf-num').forEach(el => el.textContent = label);
     });
-
-    setTimeout(() => window.print(), 180);
+    document.getElementById('pageCountPill').textContent = totalPages + (totalPages === 1 ? ' صفحة' : ' صفحات');
+    renderHiddenList();
   }
 
+  function syncSidebarFromOpts() {
+    document.getElementById('optFont').value = opts.font;
+    document.getElementById('optFontSize').value = opts.fontSize;
+    document.getElementById('optFontSizeVal').textContent = opts.fontSize + 'px';
+    document.getElementById('optLineH').value = opts.lineHeight;
+    document.getElementById('optLineHVal').textContent = opts.lineHeight;
+    document.getElementById('optAccent').value = opts.accent;
+    document.getElementById('optBW').checked = !!opts.bw;
+    document.getElementById('optPaper').value = opts.paper;
+    document.getElementById('optMargin').value = opts.margin;
+    document.getElementById('optMcqCols').value = opts.mcqCols;
+    document.getElementById('optNumPos').value = opts.numPos;
+    document.getElementById('optNumFmt').value = opts.numFmt;
+    document.getElementById('optWatermark').value = opts.watermark || '';
+    document.getElementById('optShowMarks').checked = !!opts.showMarks;
+    document.getElementById('optShowLogo').checked = !!opts.showLogo;
+    document.getElementById('optShowQR').checked = !!opts.showQR;
+    document.getElementById('optShowWarning').checked = !!opts.showWarning;
+    document.getElementById('optShowStudent').checked = !!opts.showStudent;
+    document.getElementById('optShowEnd').checked = !!opts.showEnd;
+  }
+
+  function findMasterQ(qKey) {
+    for (const item of masterBlocks) {
+      if (item.type === 'group') {
+        for (const q of item.questions) {
+          if (q.dataset.qkey === qKey) return q;
+        }
+      }
+    }
+    return null;
+  }
+
+  function selectQuestion(qKey) {
+    selectedQKey = qKey;
+    const masterQ = findMasterQ(qKey);
+    if (!masterQ) return;
+    const qnum = masterQ.dataset.qnum;
+    const qtype = masterQ.dataset.qtype;
+    const st = qStyles[qKey] || {};
+    st.qnum = qnum;
+
+    document.getElementById('qCustomCard').style.display = 'block';
+    document.getElementById('qCustomTitle').textContent = 'تخصيص السؤال رقم ' + qnum;
+    const fVal = st.fontSize || opts.fontSize;
+    document.getElementById('qFontRange').value = fVal;
+    document.getElementById('qFontVal').textContent = st.fontSize ? (st.fontSize + 'px') : 'افتراضي';
+    document.getElementById('qTextColor').value = st.textColor || '#1e293b';
+    document.getElementById('qBadgeColor').value = st.badgeColor || opts.accent;
+    document.getElementById('qBgColor').value = st.bgColor || '#f0f9ff';
+    const mVal = st.marginBottom !== undefined ? st.marginBottom : 9;
+    document.getElementById('qMarginRange').value = mVal;
+    document.getElementById('qMarginVal').textContent = mVal + 'px';
+    document.getElementById('qBreakBefore').checked = !!st.breakBefore;
+    document.getElementById('qHidden').checked = !!st.hidden;
+    document.getElementById('qEssayLinesRow').style.display = qtype === 'essay' ? 'flex' : 'none';
+    document.getElementById('qLinesDeltaVal').textContent = (st.linesDelta > 0 ? '+' : '') + (st.linesDelta || 0);
+    document.getElementById('qMcqColsRow').style.display = qtype === 'mcq' ? 'block' : 'none';
+    document.getElementById('qMcqCols').value = st.mcqCols || 'auto';
+
+    document.querySelectorAll('.exam-print-q').forEach(el => el.classList.toggle('is-selected', el.dataset.qkey === qKey));
+  }
+
+  function updateQStyle(patch) {
+    if (!selectedQKey) return;
+    const masterQ = findMasterQ(selectedQKey);
+    qStyles[selectedQKey] = Object.assign({ qnum: masterQ?.dataset.qnum }, qStyles[selectedQKey] || {}, patch);
+    saveJson(QSTYLES_KEY, qStyles);
+    repaginate();
+    if (patch.hidden) {
+      selectedQKey = null;
+      document.getElementById('qCustomCard').style.display = 'none';
+    }
+  }
+
+  // ربط أحداث الشريط الجانبي العام
+  function bindGlobal(id, prop, isCheck, afterFn) {
+    const el = document.getElementById(id);
+    const ev = (el.type === 'range' || el.type === 'color' || el.type === 'text') ? 'input' : 'change';
+    el.addEventListener(ev, () => {
+      opts[prop] = isCheck ? el.checked : (el.type === 'range' ? parseFloat(el.value) : el.value);
+      if (afterFn) afterFn(opts[prop]);
+      saveJson(OPTS_KEY, opts);
+      repaginate();
+    });
+  }
+  bindGlobal('optFont', 'font');
+  bindGlobal('optFontSize', 'fontSize', false, v => document.getElementById('optFontSizeVal').textContent = v + 'px');
+  bindGlobal('optLineH', 'lineHeight', false, v => document.getElementById('optLineHVal').textContent = v);
+  bindGlobal('optAccent', 'accent', false, () => { opts.bw = false; document.getElementById('optBW').checked = false; });
+  bindGlobal('optBW', 'bw', true);
+  bindGlobal('optPaper', 'paper');
+  bindGlobal('optMargin', 'margin');
+  bindGlobal('optMcqCols', 'mcqCols');
+  bindGlobal('optNumPos', 'numPos');
+  bindGlobal('optNumFmt', 'numFmt');
+  bindGlobal('optWatermark', 'watermark');
+  bindGlobal('optShowMarks', 'showMarks', true);
+  bindGlobal('optShowLogo', 'showLogo', true);
+  bindGlobal('optShowQR', 'showQR', true);
+  bindGlobal('optShowWarning', 'showWarning', true);
+  bindGlobal('optShowStudent', 'showStudent', true);
+  bindGlobal('optShowEnd', 'showEnd', true);
+
+  document.querySelectorAll('.ds-swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+      opts.accent = sw.dataset.accent;
+      opts.bw = false;
+      syncSidebarFromOpts();
+      saveJson(OPTS_KEY, opts);
+      repaginate();
+    });
+  });
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      if (p === 'default') opts = Object.assign({}, DEFAULT_OPTS);
+      if (p === 'bw') opts = Object.assign({}, DEFAULT_OPTS, { bw: true, showWarning: true });
+      if (p === 'compact') opts = Object.assign({}, DEFAULT_OPTS, { fontSize: 10.5, lineHeight: 1.35, margin: 'narrow', showWarning: false });
+      if (p === 'spacious') opts = Object.assign({}, DEFAULT_OPTS, { fontSize: 13, lineHeight: 1.65, margin: 'wide', mcqCols: '1' });
+      syncSidebarFromOpts();
+      saveJson(OPTS_KEY, opts);
+      repaginate();
+    });
+  });
+
+  // ربط أحداث تخصيص السؤال المحدد
+  document.getElementById('btnCloseQCard').onclick = () => {
+    selectedQKey = null;
+    document.getElementById('qCustomCard').style.display = 'none';
+    document.querySelectorAll('.exam-print-q').forEach(el => el.classList.remove('is-selected'));
+  };
+  document.getElementById('qFontRange').addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    document.getElementById('qFontVal').textContent = v + 'px';
+    updateQStyle({ fontSize: v });
+  });
+  document.getElementById('btnQFontMinus').onclick = () => {
+    const r = document.getElementById('qFontRange');
+    const v = Math.max(8.5, Math.round((parseFloat(r.value) - 0.5) * 2) / 2);
+    r.value = v;
+    document.getElementById('qFontVal').textContent = v + 'px';
+    updateQStyle({ fontSize: v });
+  };
+  document.getElementById('btnQFontPlus').onclick = () => {
+    const r = document.getElementById('qFontRange');
+    const v = Math.min(18, Math.round((parseFloat(r.value) + 0.5) * 2) / 2);
+    r.value = v;
+    document.getElementById('qFontVal').textContent = v + 'px';
+    updateQStyle({ fontSize: v });
+  };
+  document.getElementById('qTextColor').addEventListener('input', e => updateQStyle({ textColor: e.target.value }));
+  document.getElementById('qBadgeColor').addEventListener('input', e => updateQStyle({ badgeColor: e.target.value }));
+  document.getElementById('qBgColor').addEventListener('input', e => updateQStyle({ bgColor: e.target.value }));
+  document.querySelectorAll('[data-clear-q]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!selectedQKey || !qStyles[selectedQKey]) return;
+      delete qStyles[selectedQKey][btn.dataset.clearQ];
+      saveJson(QSTYLES_KEY, qStyles);
+      repaginate();
+    });
+  });
+  document.getElementById('qMarginRange').addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10);
+    document.getElementById('qMarginVal').textContent = v + 'px';
+    updateQStyle({ marginBottom: v });
+  });
+  document.getElementById('btnQLinesMinus').onclick = () => {
+    if (!selectedQKey) return;
+    const d = ((qStyles[selectedQKey] && qStyles[selectedQKey].linesDelta) || 0) - 1;
+    document.getElementById('qLinesDeltaVal').textContent = (d > 0 ? '+' : '') + d;
+    updateQStyle({ linesDelta: d });
+  };
+  document.getElementById('btnQLinesPlus').onclick = () => {
+    if (!selectedQKey) return;
+    const d = ((qStyles[selectedQKey] && qStyles[selectedQKey].linesDelta) || 0) + 1;
+    document.getElementById('qLinesDeltaVal').textContent = (d > 0 ? '+' : '') + d;
+    updateQStyle({ linesDelta: d });
+  };
+  document.getElementById('qMcqCols').addEventListener('change', e => {
+    if (!selectedQKey) return;
+    const v = e.target.value;
+    if (v === 'auto') { if (qStyles[selectedQKey]) delete qStyles[selectedQKey].mcqCols; saveJson(QSTYLES_KEY, qStyles); repaginate(); }
+    else updateQStyle({ mcqCols: v });
+  });
+  document.getElementById('qBreakBefore').addEventListener('change', e => updateQStyle({ breakBefore: e.target.checked }));
+  document.getElementById('qHidden').addEventListener('change', e => updateQStyle({ hidden: e.target.checked }));
+  document.getElementById('btnResetQ').onclick = () => {
+    if (!selectedQKey) return;
+    delete qStyles[selectedQKey];
+    saveJson(QSTYLES_KEY, qStyles);
+    document.getElementById('qCustomCard').style.display = 'none';
+    selectedQKey = null;
+    repaginate();
+  };
+
+  document.getElementById('btnResetAll').onclick = () => {
+    opts = Object.assign({}, DEFAULT_OPTS);
+    qStyles = {};
+    selectedQKey = null;
+    document.getElementById('qCustomCard').style.display = 'none';
+    saveJson(OPTS_KEY, opts);
+    saveJson(QSTYLES_KEY, qStyles);
+    syncSidebarFromOpts();
+    repaginate();
+  };
+  document.getElementById('btnDoPrint').onclick = () => window.print();
+
+  // بدء التشغيل بعد تحميل الخطوط
+  syncSidebarFromOpts();
   let ran = false;
-  const start = () => { if (!ran) { ran = true; paginateAndPrint(); } };
+  const start = () => { if (!ran) { ran = true; repaginate(); } };
   window.onload = () => {
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => setTimeout(start, 100)).catch(start);
-      setTimeout(start, 1600);
+      document.fonts.ready.then(() => setTimeout(start, 80)).catch(start);
+      setTimeout(start, 1400);
     } else {
       start();
     }
