@@ -36211,8 +36211,9 @@ ${JSON.stringify(payload, null, 0)}
   }
   .print-page {
     width: 210mm;
-    height: 296.5mm;
-    padding: 11mm 12mm 10mm 12mm;
+    height: 293mm;
+    max-height: 293mm;
+    padding: 10mm 12mm 8mm 12mm;
     margin: 0 auto;
     background: #fff;
     display: flex;
@@ -36220,6 +36221,8 @@ ${JSON.stringify(payload, null, 0)}
     overflow: hidden;
     page-break-after: always;
     break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
   .print-page:last-child {
     page-break-after: auto;
@@ -36396,9 +36399,21 @@ ${questionsHtml}
       }
     });
 
+    // إزالة أي حاوية فارغة متبقية حتى لا تتولّد صفحة بيضاء
+    Array.from(document.body.children).forEach(el => {
+      if (el.tagName !== 'SCRIPT' && !el.classList.contains('print-page')) {
+        el.remove();
+      }
+    });
+    const validPages = pages.filter(pg => {
+      const fl = pg.querySelector('.print-flow');
+      if (!fl || fl.children.length === 0) { pg.remove(); return false; }
+      return true;
+    });
+
     // ترقيم جميع الصفحات في الفوتر (صفحة X من Y)
-    const totalPages = pages.length;
-    pages.forEach((pg, idx) => {
+    const totalPages = validPages.length;
+    validPages.forEach((pg, idx) => {
       const numEl = pg.querySelector('.pf-num');
       if (numEl) numEl.textContent = 'صفحة ' + (idx + 1) + ' من ' + totalPages;
     });
