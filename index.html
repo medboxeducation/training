@@ -36359,14 +36359,18 @@ ${questionsHtml}
     probe.style.visibility = 'hidden';
     probe.innerHTML = '<div class="print-page-body"></div><div class="print-page-footer"><span>' + SUBJECT_LABEL + '</span><span class="pf-num">صفحة 1 من 1</span><span></span></div>';
     document.body.appendChild(probe);
-    const maxBodyH = probe.querySelector('.print-page-body').getBoundingClientRect().height - 4;
+    const measuredH = probe.querySelector('.print-page-body').getBoundingClientRect().height;
     probe.remove();
+    const maxBodyH = measuredH > 400 ? measuredH - 8 : 980;
 
     const makePage = () => {
       const page = document.createElement('div');
       page.className = 'print-page';
       const body = document.createElement('div');
       body.className = 'print-page-body';
+      const flow = document.createElement('div');
+      flow.className = 'print-flow';
+      body.appendChild(flow);
       const footer = document.createElement('div');
       footer.className = 'print-page-footer';
       footer.innerHTML = '<span>' + SUBJECT_LABEL + '</span><span class="pf-num"></span><span style="min-width:60px"></span>';
@@ -36381,14 +36385,14 @@ ${questionsHtml}
     pages.push(curPage);
 
     blocks.forEach(blk => {
-      const curBody = curPage.querySelector('.print-page-body');
-      curBody.appendChild(blk);
-      if (curBody.scrollHeight > maxBodyH && curBody.children.length > 1) {
+      const curFlow = curPage.querySelector('.print-flow');
+      curFlow.appendChild(blk);
+      if (curFlow.getBoundingClientRect().height > maxBodyH && curFlow.children.length > 1) {
         // انقل الكتلة إلى صفحة جديدة
         curPage = makePage();
         document.body.appendChild(curPage);
         pages.push(curPage);
-        curPage.querySelector('.print-page-body').appendChild(blk);
+        curPage.querySelector('.print-flow').appendChild(blk);
       }
     });
 
