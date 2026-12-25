@@ -36157,23 +36157,28 @@ ${JSON.stringify(payload, null, 0)}
                 } else if (q.type === 'match') {
                     approxLines = Math.max((q.leftItems||[]).length, (q.rightItems||[]).length);
                 }
-                const qBlockClass = approxLines > 6 ? 'exam-print-q exam-print-q--flow' : 'exam-print-q';
+                const qBlockClass = approxLines > 10 ? 'exam-print-q exam-print-q--flow' : 'exam-print-q';
                 return `<div class="${qBlockClass}">
-              <div style="display:flex;align-items:flex-start;gap:10px">
-                <span style="background:#0790AC;color:#fff;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;flex-shrink:0">${qPrintNumber}</span>
-                <p style="font-weight:600;font-size:13px;margin:0;flex:1;white-space:pre-line">${q.text}
-                  <span style="font-size:10px;background:#f3f4f6;color:#374151;padding:2px 8px;border-radius:12px;white-space:nowrap;font-weight:600;margin-inline-start:6px">${q.mark} علامة</span>
+              <div style="display:flex;align-items:flex-start;gap:8px">
+                <span style="background:#0790AC;color:#fff;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;margin-top:1px">${qPrintNumber}</span>
+                <p style="font-weight:700;font-size:12px;line-height:1.55;margin:0;flex:1;white-space:pre-line">${q.text}
+                  <span style="font-size:9.5px;background:#f1f5f9;color:#334155;padding:1.5px 7px;border-radius:10px;white-space:nowrap;font-weight:600;margin-inline-start:6px">${q.mark} علامة</span>
                 </p>
               </div>
-              ${bodyHtml ? `<div style="margin-inline-start:34px">${bodyHtml}</div>` : ''}
-            </div>
-            <div class="exam-print-q-sep"></div>`;
-            }).join('');
+              ${bodyHtml ? `<div style="margin-inline-start:30px;margin-top:4px;font-size:11.5px;line-height:1.5">${bodyHtml}</div>` : ''}
+            </div>`;
+            });
+            const headingHtml = `<h4 class="exam-group-title">${group.typeInfo.ar}</h4>`;
+            const firstItemHtml = itemsHtml[0] || '';
+            const restItemsHtml = itemsHtml.slice(1).join('');
             return {
                 count: group.indexes.length,
                 html: `<div class="exam-type-group">
-              <h4 style="font-size:13px;font-weight:700;color:#0790AC;background:#e0f4f7;padding:6px 12px;border-radius:6px;margin-bottom:14px">${group.typeInfo.ar}</h4>
-              ${itemsHtml}
+              <div class="exam-group-lead">
+                ${headingHtml}
+                ${firstItemHtml}
+              </div>
+              ${restItemsHtml}
             </div>`
             };
         });
@@ -36196,49 +36201,66 @@ ${JSON.stringify(payload, null, 0)}
 <head>
 <meta charset="UTF-8">
 <title>نموذج امتحان — ${program?.title||''}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+  @page {
+    size: A4 portrait;
+    margin: 11mm 11mm 16mm 11mm;
+    @bottom-center {
+      content: "صفحة " counter(page) " من " counter(pages);
+      font-family: 'IBM Plex Sans Arabic', 'Cairo', Tahoma, Arial, sans-serif;
+      font-size: 9.5pt;
+      font-weight: 600;
+      color: #475569;
+    }
+    @bottom-right {
+      content: "MedBox. Edu${(exam.subjectName || '').replace(/["\\]/g, '') ? ' — ' + (exam.subjectName || '').replace(/["\\]/g, '') : ''}";
+      font-family: 'IBM Plex Sans Arabic', 'Cairo', Tahoma, Arial, sans-serif;
+      font-size: 8.5pt;
+      color: #94a3b8;
+    }
+  }
   * {
     box-sizing:border-box; margin:0; padding:0;
-    font-family:'Segoe UI', Tahoma, Arial, sans-serif;
+    font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
     color-adjust: exact;
   }
-  html, body { font-family:'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; }
-  body { padding: 24px; font-size: 13px; color: #1f2937; background:#fff; }
-  .exam-print-qr { width: 62px; text-align:center; flex-shrink:0; }
-  .exam-print-qr img { width: 62px; height: 62px; display:block; }
-  .exam-print-qr span { display:block; font-size:7px; color:#9ca3af; margin-top:3px; }
-  .header { border: 2px solid #0790AC; border-radius: 8px; padding: 16px; margin-bottom: 24px; }
-  .header-top { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #e5e7eb; padding-bottom:12px; margin-bottom:12px; }
-  .logo-area { font-size:18px; font-weight:800; color:#0790AC; }
-  .logo-area span { display:block; font-size:11px; font-weight:400; color:#6b7280; margin-top:2px; }
-  .header-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
-  .info-cell { }
-  .info-cell .label { font-size:10px; color:#9ca3af; margin-bottom:2px; }
-  .info-cell .value { font-weight:600; font-size:12px; }
-  .student-box { border: 1px solid #e5e7eb; border-radius:6px; padding:10px 16px; margin-bottom:24px; display:flex; gap:24px; }
-  .student-box .field { flex:1; border-bottom:1px solid #9ca3af; padding-bottom:4px; min-height:28px; }
-  .student-box .field .label { font-size:10px; color:#6b7280; }
-  h3.section { font-size:14px; font-weight:700; color:#0790AC; margin-bottom:16px; border-bottom:2px solid #e0f4f7; padding-bottom:6px; }
-  .exam-type-group { margin-bottom:24px; }
-  .exam-type-group h4 { break-after:avoid-page; page-break-after:avoid; }
-  .exam-print-q { break-inside:avoid-page; page-break-inside:avoid; margin-bottom:16px; orphans:3; widows:3; }
-  /* الأسئلة الطويلة (مقالي متعدد الأسطر / تعداد أو مطابقة بعناصر كثيرة):
-     يُسمح لها بالانقسام بين صفحتين بدل دفعها كاملة لصفحة جديدة، لتفادي
-     ترك فراغ كبير في أسفل الصفحة الحالية */
+  html, body { font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; }
+  body { padding: 4px 6px; font-size: 12px; line-height: 1.5; color: #1e293b; background:#fff; }
+  .exam-print-qr { width: 58px; text-align:center; flex-shrink:0; }
+  .exam-print-qr img { width: 58px; height: 58px; display:block; }
+  .exam-print-qr span { display:block; font-size:7px; color:#94a3b8; margin-top:2px; }
+  .header { border: 2px solid #0790AC; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
+  .header-top { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #e2e8f0; padding-bottom:8px; margin-bottom:8px; }
+  .logo-area { font-size:17px; font-weight:700; color:#0790AC; }
+  .logo-area span { display:block; font-size:10.5px; font-weight:500; color:#64748b; margin-top:1px; }
+  .header-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px 12px; }
+  .info-cell .label { font-size:9.5px; color:#64748b; margin-bottom:1px; }
+  .info-cell .value { font-weight:600; font-size:11.5px; color:#0f172a; }
+  .student-box { border: 1px solid #cbd5e1; border-radius:6px; padding:7px 14px; margin-bottom:12px; display:flex; gap:20px; break-inside: avoid; page-break-inside: avoid; }
+  .student-box .field { flex:1; border-bottom:1px solid #94a3b8; padding-bottom:3px; min-height:24px; }
+  .student-box .field .label { font-size:9.5px; color:#64748b; }
+  h3.section { font-size:13px; font-weight:700; color:#0790AC; margin-bottom:10px; border-bottom:2px solid #e0f4f7; padding-bottom:4px; break-after: avoid; page-break-after: avoid; }
+  .exam-type-group { margin-bottom:12px; }
+  .exam-group-lead { display:block; break-inside:avoid; page-break-inside:avoid; }
+  .exam-group-title { font-size:12px; font-weight:700; color:#0790AC; background:#e0f4f7; padding:5px 11px; border-radius:6px; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }
+  .exam-print-q { display:block; break-inside:avoid; page-break-inside:avoid; padding-bottom:9px; margin-bottom:9px; border-bottom:1px dashed #cbd5e1; orphans:3; widows:3; }
+  .exam-type-group > .exam-print-q:last-child { border-bottom:none; margin-bottom:2px; padding-bottom:4px; }
+  .exam-group-lead:last-child > .exam-print-q { border-bottom:none; margin-bottom:2px; padding-bottom:4px; }
   .exam-print-q--flow { break-inside:auto; page-break-inside:auto; }
-  .exam-print-q-sep { border-bottom:1px dashed #d1d5db; margin:0 0 16px 0; }
-  .exam-print-q-sep:last-child { display:none; }
-  .exam-print-warning { border:1.5px dashed #dc2626; border-radius:6px; padding:8px 14px; margin-bottom:16px; background:#fef2f2; color:#b91c1c; font-size:11px; font-weight:600; line-height:1.7; text-align:center; }
-  .exam-print-end { text-align:center; font-weight:700; font-size:14px; color:#0790AC; margin-top:28px; padding-top:14px; border-top:2px solid #e0f4f7; }
+  .exam-print-warning { border:1.5px dashed #dc2626; border-radius:6px; padding:6px 12px; margin-bottom:12px; background:#fef2f2; color:#b91c1c; font-size:10.5px; font-weight:600; line-height:1.55; text-align:center; break-inside: avoid; page-break-inside: avoid; }
+  .exam-print-end { text-align:center; font-weight:700; font-size:12.5px; color:#0790AC; margin-top:16px; padding-top:10px; border-top:2px solid #e0f4f7; break-inside: avoid; page-break-inside: avoid; }
   @media print {
-    body { padding:12px; }
+    body { padding:0; }
     * {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       color-adjust: exact !important;
-      font-family:'Segoe UI', Tahoma, Arial, sans-serif !important;
+      font-family:'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif !important;
     }
   }
 </style>
@@ -36286,7 +36308,7 @@ ${JSON.stringify(payload, null, 0)}
 ${questionsHtml}
 <div class="exam-print-end">انتهت الأسئلة ..... بالتوفيق والنجاح لطلابنا الأعزاء</div>
 
-<script>window.onload=()=>window.print();<\/script>
+<script>window.onload=()=>{let done=false;const go=()=>{if(!done){done=true;window.print();}};if(document.fonts&&document.fonts.ready){document.fonts.ready.then(()=>setTimeout(go,120)).catch(go);setTimeout(go,1500);}else{go();}};<\/script>
 </body></html>`);
         win.document.close();
     }
