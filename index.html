@@ -11158,11 +11158,12 @@
                     const _authPart = authorName ? ` للمؤلف "${authorName}"` : '';
                     const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || '';
                     addNotification({
-                        type: 'course',
+                        type: 'pediaCourse',
                         action: 'new',
                         title: `📚 مقرر جديد${_progTitle ? ' — ' + _progTitle : ''}`,
                         body: `قام ${_pub} بنشر مقرر "${courseName}"${_authPart}${_yrSem ? ' ' + _yrSem : ''}`,
                         icon: 'ph-book-open',
+                        programKey: programKey || null,
                         targetRole: null
                     });
                 }
@@ -42466,6 +42467,19 @@ async function _sendCallNotification(targetUid, callId, callerName, type) {
             createdAt:   firebase.firestore.FieldValue.serverTimestamp(),
             read:        false
         });
+        if (typeof _sendPushViaWorker === 'function') {
+            const _cu = window._rtcGetCurrentUser ? window._rtcGetCurrentUser() : null;
+            const _actorEffUid = (typeof getEffectiveChatUid === 'function') ? getEffectiveChatUid(_cu) : (_cu?.uid || null);
+            _sendPushViaWorker({
+                type: 'call',
+                title: type === 'video' ? '📹 مكالمة فيديو واردة' : '📞 مكالمة صوتية واردة',
+                body: `من: ${callerName || 'مستخدم'}`,
+                targetUids: targetUid ? [targetUid] : null,
+                actorUid: _actorEffUid,
+                convId: convId || null,
+                notifId: 'call_' + (callId || Date.now())
+            });
+        }
     } catch(e) {
         console.warn('Could not send call notification:', e);
     }
@@ -42569,10 +42583,15 @@ async function _registerFcmToken() {
         });
         if (!token) return;
 
-        const docId = currentUser.uid + '_' + token.slice(-12);
+        const effUid = (typeof getEffectiveChatUid === 'function') ? getEffectiveChatUid(currentUser) : currentUser.uid;
+        const docId = effUid + '_' + token.slice(-12);
         await db.collection('fcmTokens').doc(docId).set({
-            uid: currentUser.uid,
+            uid: effUid,
+            authUid: currentUser.uid,
+            appUid: currentUser.appUid || null,
             role: currentUser.role || 'trainee',
+            name: currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || '',
+            traineeId: currentUser.traineeId || null,
             token,
             updatedAt: Date.now()
         }, { merge: true });
@@ -42583,14 +42602,25 @@ async function _registerFcmToken() {
 }
 
 function _sendPushViaWorker(notifPayload) {
-    if (!_PUSH_CONFIG.workerUrl) return;
+    if (!_PUSH_CONFIG.workerUrl) {
+        console.warn('[Push] workerUrl غير مضبوط');
+        return;
+    }
     try {
         fetch(_PUSH_CONFIG.workerUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(notifPayload)
-        }).catch(() => {});
-    } catch (_) {}
+        }).then(async (res) => {
+            const txt = await res.text().catch(() => '');
+            if (!res.ok) console.warn('[Push] Worker HTTP', res.status, txt);
+            else console.log('[Push] Sent:', txt);
+        }).catch((err) => {
+            console.warn('[Push] Network error:', err?.message || err);
+        });
+    } catch (e) {
+        console.warn('[Push] Error:', e?.message || e);
+    }
 }
 
 async function _requestBrowserNotifPermission() {
@@ -42931,8 +42961,13 @@ function _shouldShowNotif(data, userRole, cu) {
     // ── استهداف دقيق: مستخدم واحد بعينه أو مجموعة محدَّدة بالـ uid ──
     // (مثل إشعارات الرسائل/المكالمات الخاصة بمحادثة معيّنة)
     if (Array.isArray(targetUids) && targetUids.length) {
-        if (userRole === 'admin') return true;
-        return !!(cu && cu.uid && targetUids.includes(cu.uid));
+        const effUid = (typeof getEffectiveChatUid === 'function') ? getEffectiveChatUid(cu) : (cu && cu.uid);
+        // عزل تام لإشعارات المحادثات والمكالمات حتى عن حساب المدير ما لم تكن موجهة لهويته تحديداً
+        if (type === 'message' || type === 'call' || type === 'incoming_call') {
+            return !!(effUid && targetUids.includes(effUid));
+        }
+        if (userRole === 'admin' && !(cu && cu.appUid)) return true;
+        return !!(effUid && (targetUids.includes(effUid) || (cu && cu.uid && targetUids.includes(cu.uid))));
     }
 
     // ── استهداف دقيق: متدرب واحد بعينه (مثل تعديل حضوره/تقييمه) ──
@@ -42959,8 +42994,8 @@ function _shouldShowNotif(data, userRole, cu) {
     // إذا حُدِّدت فئة أدوار صراحةً (دون استهداف دقيق)، فهي تتحكم بالعرض بصرف النظر عن النوع
     if (targetRole && Array.isArray(targetRole)) return targetRole.includes(userRole);
 
-    // الميزات الجديدة — للجميع
-    if (type === 'feature') return true;
+    // الميزات الجديدة والمراجع والموسوعة الطلابية والمقررات المنشورة للجميع
+    if (type === 'feature' || type === 'reference' || type === 'studentPedia' || type === 'pediaCourse') return true;
     // الرسائل والمكالمات: بدون targetUids (حالة قديمة/احتياطية) تظهر للجميع
     if (type === 'message' || type === 'call') return true;
     // البرامج والدورات — تظهر للأدمن والمدربين دائماً، وللمتدرب فقط إن كان
