@@ -11681,6 +11681,9 @@
 
             for (const img of spPendingImages) images.push(await uploadOne(img.file, 'images'));
             for (const pdf of spPendingPdfs)   pdfs.push(await uploadOne(pdf.file, 'pdfs'));
+            if ((images.length + pdfs.length) > 0 && typeof showToast === 'function') {
+                showToast('✅ تم رفع مرفقات الموسوعة الطلابية (' + (images.length + pdfs.length) + ') بنجاح', 'success');
+            }
             return { images, pdfs };
         }
 
@@ -45821,16 +45824,77 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data.files || [];
     },
-    async uploadFile(file, folderId, customName) {
+    _showUploadHud(fileName, pct, loaded, total, state, errMsg) {
+      let hud = document.getElementById('mbxUploadHud');
+      if (!hud) {
+        hud = document.createElement('div');
+        hud.id = 'mbxUploadHud';
+        hud.setAttribute('dir', 'rtl');
+        hud.style.cssText = 'position:fixed;bottom:20px;left:20px;z-index:99999;width:310px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,0.18);padding:12px 14px;font-family:inherit;transition:opacity .25s;';
+        document.body.appendChild(hud);
+      }
+      const safeName = String(fileName || 'ملف').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+      const color = state === 'error' ? '#dc2626' : (state === 'done' ? '#16a34a' : '#0790AC');
+      const title = state === 'error' ? 'فشل الرفع' : (state === 'done' ? 'تم الرفع بنجاح!' : 'جاري الرفع إلى Google Drive...');
+      const sizeTxt = (total > 0) ? (fmtBytes(loaded) + ' / ' + fmtBytes(total)) : '';
+      hud.style.opacity = '1';
+      hud.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'
+        + '<strong style="font-size:12px;color:' + color + '">' + title + '</strong>'
+        + '<span style="font-size:12px;font-weight:700;color:' + color + '">' + Math.min(100, Math.max(0, Math.round(pct || 0))) + '%</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px">' + safeName + '</div>'
+        + '<div style="width:100%;height:7px;background:#e2e8f0;border-radius:99px;overflow:hidden">'
+        + '<div style="height:100%;width:' + Math.min(100, Math.max(0, Math.round(pct || 0))) + '%;background:' + color + ';transition:width .15s linear"></div>'
+        + '</div>'
+        + (sizeTxt ? '<div style="font-size:10px;color:#64748b;margin-top:4px;text-align:left" dir="ltr">' + sizeTxt + '</div>' : '')
+        + (errMsg ? '<div style="font-size:10.5px;color:#b91c1c;margin-top:5px">' + String(errMsg).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])) + '</div>' : '');
+      if (state === 'done' || state === 'error') {
+        clearTimeout(hud._hideTimer);
+        hud._hideTimer = setTimeout(() => { if (hud) { hud.style.opacity = '0'; setTimeout(() => hud?.remove(), 300); } }, state === 'done' ? 3000 : 5000);
+      }
+    },
+    async uploadFile(file, folderId, customName, onProgress) {
       const cfg = getCfg();
+      if (!cfg.workerUrl) throw new Error('يرجى إدخال رابط بوابة Cloudflare Worker أولاً.');
+      const idToken = await getFirebaseIdToken();
       const fd = new FormData();
       fd.append('file', file);
       if (folderId || cfg.rootFolderId) fd.append('folderId', folderId || cfg.rootFolderId);
       if (customName) fd.append('name', customName);
-      const res = await callWorker('/upload', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      return data.file;
+      const displayName = customName || file.name || 'ملف';
+      this._showUploadHud(displayName, 0, 0, file.size || 0, 'uploading');
+
+      return await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', cfg.workerUrl + '/upload', true);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + idToken);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = (ev.loaded / ev.total) * 100;
+            this._showUploadHud(displayName, pct, ev.loaded, ev.total, 'uploading');
+            if (typeof onProgress === 'function') onProgress(Math.round(pct), ev.loaded, ev.total);
+          }
+        };
+        xhr.onload = () => {
+          let data = {};
+          try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+          if (xhr.status >= 200 && xhr.status < 300 && data && data.ok && data.file) {
+            this._showUploadHud(displayName, 100, file.size || 1, file.size || 1, 'done');
+            resolve(data.file);
+          } else {
+            const msg = (data && (data.error || data.details)) || ('HTTP ' + xhr.status);
+            this._showUploadHud(displayName, 100, file.size || 0, file.size || 0, 'error', msg);
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => {
+          const msg = 'تعذر الاتصال ببوابة Cloudflare Worker — تحقق من الإنترنت والرابط.';
+          this._showUploadHud(displayName, 0, 0, file.size || 0, 'error', msg);
+          reject(new Error(msg));
+        };
+        xhr.send(fd);
+      });
     },
     async downloadFile(fileId, fileName) {
       const res = await callWorker('/file/' + encodeURIComponent(fileId), { method: 'GET' });
@@ -45857,34 +45921,61 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
       return !!(c.enabled && c.workerUrl);
     },
     async ensureFolder(name, parentId, appProperties) {
-      const res = await callWorker('/folder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, parentId: parentId || '', appProperties: appProperties || null })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      return data.id;
+      const cfg = getCfg();
+      try {
+        const res = await callWorker('/folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, parentId: parentId || '', appProperties: appProperties || null })
+        });
+        if (res.status === 404) {
+          console.warn('MedBoxDrive: /folder not available on Worker yet — uploading directly to root folder.');
+          return parentId || cfg.rootFolderId || '';
+        }
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data.id;
+      } catch (e) {
+        console.warn('MedBoxDrive.ensureFolder fallback to root:', e && e.message);
+        return parentId || cfg.rootFolderId || '';
+      }
     },
     async makePublic(fileId) {
-      const res = await callWorker('/make-public', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileId })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      return data;
+      try {
+        const res = await callWorker('/make-public', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileId })
+        });
+        if (res.status === 404) {
+          console.warn('MedBoxDrive: /make-public not available on Worker yet — continuing without public ACL.');
+          return { ok: true, skipped: true };
+        }
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          console.warn('MedBoxDrive.makePublic non-fatal warning:', data.error || res.status);
+          return { ok: false, skipped: true };
+        }
+        return data;
+      } catch (e) {
+        console.warn('MedBoxDrive.makePublic skipped:', e && e.message);
+        return { ok: false, skipped: true };
+      }
     },
     async updateFileMeta(fileId, meta) {
-      const res = await callWorker('/file/' + encodeURIComponent(fileId) + '/meta', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(meta || {})
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      return data;
+      try {
+        const res = await callWorker('/file/' + encodeURIComponent(fileId) + '/meta', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(meta || {})
+        });
+        if (res.status === 404) return { ok: true, skipped: true };
+        const data = await res.json();
+        if (!res.ok || !data.ok) return { ok: false, skipped: true };
+        return data;
+      } catch (e) {
+        return { ok: false, skipped: true };
+      }
     },
     async updateFileContent(fileId, content, contentType) {
       const res = await callWorker('/file/' + encodeURIComponent(fileId) + '/content', {
