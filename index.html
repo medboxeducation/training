@@ -16262,12 +16262,8 @@
         // يريد تسجيل الدخول (لحفظ أوراق التصحيح تلقائياً على Drive)، وعند
         // الموافقة افتح له قائمة تسجيل الدخول الرئيسية على التولبار ──
         async function pcPromptDriveSignInIfNeeded() {
-            if (driveToken) return;
-            const restored = await driveTryAutoSignIn().catch(() => false);
-            if (restored || driveToken) return;
-            if (confirm('لحفظ أوراق التصحيح تلقائياً على Google Drive أثناء العمل، يُفضَّل تسجيل الدخول بحساب Google الآن.\n\nهل تريد تسجيل الدخول بحساب Google؟')) {
-                openMainToolbarAuthMenu();
-            }
+            // معطّلة: يتم الاتصال بـ Google Drive الآن تلقائياً عبر بوابة Cloudflare Worker
+            return;
         }
 
         // ════════════════════════════════════════════════════════════════
@@ -26724,9 +26720,7 @@
                 // فتح افتراضي من بطاقة "نظام التصحيح الامتحاني الورقي" في الرئيسية:
                 // أظهر القائمة الجانبية على شجرة الامتحانات الورقية المحفوظة على Drive
                 pcOpenSavedExamsBrowser();
-                // عند الدخول الفعلي (لا الرجوع لهذه اللوحة) إلى القسم: نبّه المستخدم
-                // لتسجيل الدخول بحساب Google إن أراد حفظ أوراق التصحيح تلقائياً
-                pcPromptDriveSignInIfNeeded();
+                // تم ربط Google Drive عبر بوابة Cloudflare Worker — لا حاجة لطلب تسجيل الدخول بحساب Google
             }
             showView('paperCorrectionMainView');
             renderPaperCorrectionMainViewActions();
@@ -27268,8 +27262,8 @@
             // Google Drive مطلوب فقط إن وُجدت صفحات مصوَّرة محلياً (base64) لم تُرفع بعد؛
             // الطلاب الذين صورهم مرفوعة أصلاً (مراجع Drive) لا يحتاجون أي اتصال بـ Drive هنا
             const needsDrive = students.some(s => (s.images || []).some(img => typeof img === 'string'));
-            if (needsDrive && !driveToken) {
-                if (!silent) showToast('⚠️ سجّل الدخول بحساب Google Drive أولاً من "المزامنة وتصدير البيانات" لرفع نماذج الطلاب الورقية', 'warning');
+            if (needsDrive && !isCloudDriveReady()) {
+                if (!silent) showToast('⚠️ بوابة Google Drive غير مفعّلة في الإعدادات لرفع نماذج الطلاب الورقية', 'warning');
                 return;
             }
 
@@ -27284,7 +27278,6 @@
             _pcSaveInFlight = true;
 
             try {
-                if (needsDrive && !gapiReady) await initGapi();
 
                 for (const s of students) {
                     try {
