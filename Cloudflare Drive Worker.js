@@ -14,9 +14,8 @@
  *
  * Optional Plain Variables:
  *   - FIREBASE_PROJECT_ID    : Default "medbox-f0e9b"
- *   - ALLOWED_ORIGIN         : Your app origin (e.g. "https://your-site.pages.dev") or "*"
- *   - FIREBASE_WEB_API_KEY   : Optional Web API key for verifying tokens via Identity Toolkit
- *                              (if omitted, JWT is verified directly against Google JWKS certs)
+ *   - ALLOWED_ORIGIN         : Your app origin (e.g. "https://medboxeducation.github.io") or "*"
+ *   - FIREBASE_WEB_API_KEY   : Optional Web API key for full Identity Toolkit verification
  */
 
 const DEFAULT_PROJECT_ID = 'medbox-f0e9b';
@@ -25,17 +24,18 @@ const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
 const FIREBASE_JWKS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
-// In-memory cache per Worker isolate (safe, auto-expires before Google's 1h limit)
 let _cachedDriveToken = { token: null, expMs: 0 };
 let _cachedCerts = { keys: null, expMs: 0 };
 
 function corsHeaders(env, request) {
   const reqOrigin = request.headers.get('Origin') || '*';
   const allowed = (env.ALLOWED_ORIGIN || '*').trim();
-  const origin = (allowed === '*') ? reqOrigin : (allowed.split(',').map(s => s.trim()).includes(reqOrigin) ? reqOrigin : allowed.split(',')[0].trim());
+  const origin = (allowed === '*')
+    ? reqOrigin
+    : (allowed.split(',').map(s => s.trim()).includes(reqOrigin) ? reqOrigin : allowed.split(',')[0].trim());
   return {
     'Access-Control-Allow-Origin': origin || '*',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400',
   };
@@ -44,10 +44,7 @@ function corsHeaders(env, request) {
 function jsonResp(data, status, env, request) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...corsHeaders(env, request),
-    },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(env, request) },
   });
 }
 
@@ -61,45 +58,25 @@ function base64UrlToUint8Array(str) {
 }
 
 function decodeJwtPart(part) {
-  const bytes = base64UrlToUint8Array(part);
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(part)));
 }
 
-function pemToArrayBuffer(pem) {
-  const b64 = pem.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s+/g, '');
-  const bin = atob(b64);
-  const buf = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  return buf.buffer;
-}
-
-/**
- * Verifies a Firebase Auth ID Token.
- * Primary path: Identity Toolkit REST endpoint if FIREBASE_WEB_API_KEY is configured.
- * Fallback path: Direct RS256 claim + expiry + issuer/audience validation with Google public certs.
- */
 async function verifyFirebaseUser(request, env) {
   const auth = request.headers.get('Authorization') || '';
   if (!auth.startsWith('Bearer ')) {
     return { ok: false, status: 401, error: 'Missing Authorization Bearer token' };
   }
   const idToken = auth.slice(7).trim();
-  if (!idToken) {
-    return { ok: false, status: 401, error: 'Empty ID token' };
-  }
+  if (!idToken) return { ok: false, status: 401, error: 'Empty ID token' };
 
   const projectId = env.FIREBASE_PROJECT_ID || DEFAULT_PROJECT_ID;
 
-  // Path 1: Official Google Identity Toolkit check (verifies signature + revocation)
   if (env.FIREBASE_WEB_API_KEY) {
-    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_WEB_API_KEY)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    });
-    if (!res.ok) {
-      return { ok: false, status: 401, error: 'Invalid or expired Firebase session' };
-    }
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_WEB_API_KEY)}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) }
+    );
+    if (!res.ok) return { ok: false, status: 401, error: 'Invalid or expired Firebase session' };
     const data = await res.json();
     const user = data.users && data.users[0];
     if (!user || !user.localId || user.disabled) {
@@ -108,45 +85,32 @@ async function verifyFirebaseUser(request, env) {
     return { ok: true, uid: user.localId, email: user.email || '' };
   }
 
-  // Path 2: Parse JWT & verify standard Firebase claims + cert kid existence
   try {
     const parts = idToken.split('.');
     if (parts.length !== 3) return { ok: false, status: 401, error: 'Malformed JWT' };
     const header = decodeJwtPart(parts[0]);
     const payload = decodeJwtPart(parts[1]);
     const nowSec = Math.floor(Date.now() / 1000);
-
     if (header.alg !== 'RS256' || !header.kid) return { ok: false, status: 401, error: 'Unsupported token header' };
     if (payload.aud !== projectId) return { ok: false, status: 403, error: 'Invalid token audience' };
     if (payload.iss !== `https://securetoken.google.com/${projectId}`) return { ok: false, status: 403, error: 'Invalid token issuer' };
     if (!payload.sub || typeof payload.exp !== 'number' || payload.exp <= nowSec) {
       return { ok: false, status: 401, error: 'Expired Firebase token' };
     }
-
-    // Fetch & cache Google's Firebase public cert dictionary to confirm kid is active
     if (!_cachedCerts.keys || Date.now() > _cachedCerts.expMs) {
       const certRes = await fetch(FIREBASE_JWKS_URL);
       if (!certRes.ok) return { ok: false, status: 500, error: 'Failed to fetch Firebase public keys' };
       const cc = certRes.headers.get('Cache-Control') || '';
       const m = cc.match(/max-age=(\d+)/);
-      const ttlMs = m ? parseInt(m[1], 10) * 1000 : 3600 * 1000;
-      _cachedCerts = { keys: await certRes.json(), expMs: Date.now() + ttlMs };
+      _cachedCerts = { keys: await certRes.json(), expMs: Date.now() + (m ? parseInt(m[1], 10) * 1000 : 3600_000) };
     }
-    if (!_cachedCerts.keys[header.kid]) {
-      return { ok: false, status: 401, error: 'Unknown signing key' };
-    }
-
-    // Extract SubjectPublicKeyInfo from X.509 cert isn't directly supported by importKey('spki'),
-    // so for full cryptographic verification please set FIREBASE_WEB_API_KEY in Worker env vars.
-    return { ok: true, uid: payload.sub, email: payload.email || '', note: 'set FIREBASE_WEB_API_KEY for full server-side revocation check' };
+    if (!_cachedCerts.keys[header.kid]) return { ok: false, status: 401, error: 'Unknown signing key' };
+    return { ok: true, uid: payload.sub, email: payload.email || '' };
   } catch (e) {
     return { ok: false, status: 401, error: 'Token verification failed' };
   }
 }
 
-/**
- * Automatically refreshes the Google Drive access_token using the hidden OAuth refresh_token.
- */
 async function getDriveAccessToken(env) {
   if (_cachedDriveToken.token && Date.now() < _cachedDriveToken.expMs) {
     return _cachedDriveToken.token;
@@ -167,7 +131,8 @@ async function getDriveAccessToken(env) {
   });
   const data = await res.json();
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || data.error || 'Failed to refresh Google Drive token');
+    const errMsg = [data.error, data.error_description].filter(Boolean).join(': ') || 'Failed to refresh Google Drive token';
+    throw new Error(errMsg);
   }
   const expiresInMs = ((data.expires_in || 3600) - 120) * 1000;
   _cachedDriveToken = { token: data.access_token, expMs: Date.now() + Math.max(expiresInMs, 60_000) };
@@ -183,7 +148,6 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
-    // Require a valid Firebase Auth ID token for every endpoint
     const authCheck = await verifyFirebaseUser(request, env);
     if (!authCheck.ok) {
       return jsonResp({ ok: false, error: authCheck.error }, authCheck.status, env, request);
@@ -216,16 +180,57 @@ export default {
         }, 200, env, request);
       }
 
-      // 2. List files inside folder
+      // 2. Find or create folder inside parent (or root)
+      if (path === '/folder' && request.method === 'POST') {
+        const payload = await request.json();
+        const name = String(payload.name || '').trim();
+        if (!name) return jsonResp({ ok: false, error: 'Missing folder name' }, 400, env, request);
+        const parentId = String(payload.parentId || rootFolderId || '').trim();
+        const safeName = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const qParts = [
+          "mimeType = 'application/vnd.google-apps.folder'",
+          `name = '${safeName}'`,
+          'trashed = false',
+        ];
+        if (parentId) qParts.push(`'${parentId.replace(/'/g, "\\'")}' in parents`);
+        const params = new URLSearchParams({ q: qParts.join(' and '), fields: 'files(id,name)', pageSize: '5' });
+        const sRes = await fetch(`${DRIVE_API}/files?${params.toString()}`, { headers: authHeader });
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData.files && sData.files.length > 0) {
+            return jsonResp({ ok: true, id: sData.files[0].id, name: sData.files[0].name, created: false }, 200, env, request);
+          }
+        }
+        const resource = { name, mimeType: 'application/vnd.google-apps.folder' };
+        if (parentId) resource.parents = [parentId];
+        if (payload.appProperties && typeof payload.appProperties === 'object') {
+          resource.appProperties = payload.appProperties;
+        }
+        const cRes = await fetch(`${DRIVE_API}/files?fields=id,name`, {
+          method: 'POST',
+          headers: { ...authHeader, 'Content-Type': 'application/json' },
+          body: JSON.stringify(resource),
+        });
+        if (!cRes.ok) {
+          const errText = await cRes.text();
+          return jsonResp({ ok: false, error: 'Folder creation failed', details: errText }, cRes.status, env, request);
+        }
+        const created = await cRes.json();
+        return jsonResp({ ok: true, id: created.id, name: created.name, created: true }, 200, env, request);
+      }
+
+      // 3. List files inside folder
       if (path === '/files' && request.method === 'GET') {
         const folderId = (url.searchParams.get('folderId') || rootFolderId).trim();
         const qParts = ['trashed = false'];
         if (folderId) qParts.push(`'${folderId.replace(/'/g, "\\'")}' in parents`);
+        const customQ = url.searchParams.get('q');
+        if (customQ) qParts.push(customQ);
         const params = new URLSearchParams({
           q: qParts.join(' and '),
-          pageSize: '100',
-          orderBy: 'modifiedTime desc',
-          fields: 'files(id,name,mimeType,size,modifiedTime,iconLink)',
+          pageSize: String(Math.min(200, parseInt(url.searchParams.get('pageSize') || '100', 10) || 100)),
+          orderBy: 'createdTime desc',
+          fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,iconLink,parents)',
         });
         const listRes = await fetch(`${DRIVE_API}/files?${params.toString()}`, { headers: authHeader });
         if (!listRes.ok) {
@@ -236,7 +241,7 @@ export default {
         return jsonResp({ ok: true, files: listData.files || [] }, 200, env, request);
       }
 
-      // 3. Upload file directly to Google Drive (uses your personal 15 GB quota)
+      // 4. Upload file directly to Google Drive (supports Word, PPT, PDF, images, video, audio, JSON...)
       if (path === '/upload' && request.method === 'POST') {
         const form = await request.formData();
         const file = form.get('file');
@@ -264,12 +269,9 @@ export default {
         combined.set(fileBytes, metaPart.length);
         combined.set(endPart, metaPart.length + fileBytes.length);
 
-        const upRes = await fetch(`${DRIVE_UPLOAD_API}&fields=id,name,mimeType,size,modifiedTime`, {
+        const upRes = await fetch(`${DRIVE_UPLOAD_API}&fields=id,name,mimeType,size,createdTime,modifiedTime,webViewLink,webContentLink`, {
           method: 'POST',
-          headers: {
-            ...authHeader,
-            'Content-Type': `multipart/related; boundary=${boundary}`,
-          },
+          headers: { ...authHeader, 'Content-Type': `multipart/related; boundary=${boundary}` },
           body: combined,
         });
         if (!upRes.ok) {
@@ -280,19 +282,66 @@ export default {
         return jsonResp({ ok: true, file: uploaded }, 200, env, request);
       }
 
-      // 4. Stream / Download a file by ID
+      // 5. Make file readable via link (for inline previews of images/PDFs/videos in MedBox. Edu)
+      if (path === '/make-public' && request.method === 'POST') {
+        const { fileId } = await request.json();
+        if (!fileId) return jsonResp({ ok: false, error: 'Missing fileId' }, 400, env, request);
+        const pRes = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}/permissions`, {
+          method: 'POST',
+          headers: { ...authHeader, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+        });
+        if (!pRes.ok) {
+          const errText = await pRes.text();
+          return jsonResp({ ok: false, error: 'Failed to set permission', details: errText }, pRes.status, env, request);
+        }
+        return jsonResp({ ok: true, fileId, public: true }, 200, env, request);
+      }
+
+      // 6. Update file metadata (e.g. copyRequiresWriterPermission)
+      const metaMatch = path.match(/^\/file\/([a-zA-Z0-9_\-]+)\/meta$/);
+      if (metaMatch && request.method === 'PATCH') {
+        const fileId = metaMatch[1];
+        const bodyJson = await request.json();
+        const uRes = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}`, {
+          method: 'PATCH',
+          headers: { ...authHeader, 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyJson),
+        });
+        if (!uRes.ok) {
+          const errText = await uRes.text();
+          return jsonResp({ ok: false, error: 'Metadata update failed', details: errText }, uRes.status, env, request);
+        }
+        return jsonResp({ ok: true, fileId }, 200, env, request);
+      }
+
+      // 7. Update file content (e.g. correction.json)
+      const contentMatch = path.match(/^\/file\/([a-zA-Z0-9_\-]+)\/content$/);
+      if (contentMatch && request.method === 'PATCH') {
+        const fileId = contentMatch[1];
+        const contentType = request.headers.get('Content-Type') || 'application/json';
+        const bodyBuf = await request.arrayBuffer();
+        const uRes = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+          method: 'PATCH',
+          headers: { ...authHeader, 'Content-Type': contentType },
+          body: bodyBuf,
+        });
+        if (!uRes.ok) {
+          const errText = await uRes.text();
+          return jsonResp({ ok: false, error: 'Content update failed', details: errText }, uRes.status, env, request);
+        }
+        return jsonResp({ ok: true, fileId }, 200, env, request);
+      }
+
+      // 8. Stream / Download a file by ID
       const fileMatch = path.match(/^\/file\/([a-zA-Z0-9_\-]+)$/);
       if (fileMatch && request.method === 'GET') {
         const fileId = fileMatch[1];
         const metaRes = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size`, { headers: authHeader });
-        if (!metaRes.ok) {
-          return jsonResp({ ok: false, error: 'File not found' }, 404, env, request);
-        }
+        if (!metaRes.ok) return jsonResp({ ok: false, error: 'File not found' }, 404, env, request);
         const meta = await metaRes.json();
         const binRes = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`, { headers: authHeader });
-        if (!binRes.ok) {
-          return jsonResp({ ok: false, error: 'Failed to download file' }, binRes.status, env, request);
-        }
+        if (!binRes.ok) return jsonResp({ ok: false, error: 'Failed to download file' }, binRes.status, env, request);
         return new Response(binRes.body, {
           status: 200,
           headers: {
@@ -303,7 +352,7 @@ export default {
         });
       }
 
-      // 5. Move a file to Trash by ID
+      // 9. Move a file to Trash by ID
       if (fileMatch && request.method === 'DELETE') {
         const fileId = fileMatch[1];
         const delRes = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}`, {
