@@ -11144,12 +11144,27 @@
 
             try {
                 if (!db) throw new Error('لا يوجد اتصال بقاعدة البيانات');
+                const _acIsNew = !acEditingCourseId;
                 if (acEditingCourseId) {
                     await db.collection('academicCourses').doc(acEditingCourseId).set(data, { merge: true });
                 } else {
                     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                     const ref = await db.collection('academicCourses').add(data);
                     acEditingCourseId = ref.id;
+                }
+                if (_acIsNew && typeof addNotification === 'function') {
+                    const _pub = (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                    const _yrSem = [year ? ('للسنة ' + year) : '', semester ? ('فصل ' + semester) : ''].filter(Boolean).join(' ');
+                    const _authPart = authorName ? ` للمؤلف "${authorName}"` : '';
+                    const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || '';
+                    addNotification({
+                        type: 'course',
+                        action: 'new',
+                        title: `📚 مقرر جديد${_progTitle ? ' — ' + _progTitle : ''}`,
+                        body: `قام ${_pub} بنشر مقرر "${courseName}"${_authPart}${_yrSem ? ' ' + _yrSem : ''}`,
+                        icon: 'ph-book-open',
+                        targetRole: null
+                    });
                 }
                 showToast?.('✅ تم حفظ المقرر بنجاح', 'success');
                 const savedId = acEditingCourseId;
@@ -12215,6 +12230,19 @@
                     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                     await db.collection('studentPediaEntries').doc(entryId).set(data);
                     spEditingEntryId = entryId;
+                    if (typeof addNotification === 'function') {
+                        const _pub = spEntryDraft.traineeName || (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                        const _rolePrefix = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainee') ? 'الطالب ' : '';
+                        const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || programKey || 'البرنامج';
+                        addNotification({
+                            type: 'studentPedia',
+                            action: 'new',
+                            title: '🎓 معلومة طلابية جديدة',
+                            body: `قام ${_rolePrefix}${_pub} بنشر معلومة بعنوان "${title}" خاصة بطلاب "${_progTitle}"`,
+                            icon: 'ph-student',
+                            targetRole: null
+                        });
+                    }
                 }
                 showToast?.('✅ تم حفظ المعلومة بنجاح', 'success');
                 const savedId = spEditingEntryId;
@@ -12739,6 +12767,19 @@
                     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                     await db.collection('refLibEntries').doc(entryId).set(data);
                     rlEditingEntryId = entryId;
+                    if (typeof addNotification === 'function') {
+                        const _pub = (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                        const _authPart = author ? ` للمؤلف "${author}"` : '';
+                        const _catPart = category ? ` — الفئة: ${category}` : '';
+                        addNotification({
+                            type: 'reference',
+                            action: 'new',
+                            title: '📖 مرجع جديد',
+                            body: `قام ${_pub} بنشر مرجع "${title}"${_authPart}${year ? ' ' + year : ''}${_catPart}`,
+                            icon: 'ph-books',
+                            targetRole: null
+                        });
+                    }
                 }
 
                 showToast?.('✅ تم حفظ المرجع بنجاح', 'success');
