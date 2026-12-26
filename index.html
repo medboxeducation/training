@@ -2985,13 +2985,13 @@
                                 <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange="spHandlePdfFiles(event)">
                             </label>
                             <label class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50">
-                                <i class="ph ph-image text-sm"></i> إرفاق صورة / مجموعة صور
+                                <i class="ph ph-image text-sm"></i> إرفاق صورة
                                 <input type="file" accept="image/*" multiple class="hidden" onchange="spHandleImageFiles(event)">
                             </label>
-                            <label class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50">
-                                <i class="ph ph-camera text-sm"></i> التقاط مباشر
-                                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="spHandleImageFiles(event)">
-                            </label>
+                            <button type="button" onclick="spOpenCameraCaptureModal()" class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50">
+                                <i class="ph ph-video-camera text-sm"></i> التقاط صورة / فيديو
+                            </button>
+                            <input type="file" id="spCameraFallbackInput" accept="image/*,video/*" capture="environment" class="hidden" onchange="spHandleCameraFallbackFile(event)">
                         </div>
                     </div>
 
@@ -3118,10 +3118,14 @@
                         <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2">
                             <i class="ph ph-paperclip text-primary"></i> ملفات المرجع
                         </h3>
-                        <p class="text-[11px] text-amber-600 mb-3"><i class="ph ph-warning-circle"></i> يجب تسجيل الدخول بحساب Google Drive أولاً من "المزامنة وتصدير البيانات" — ستُرفع الملفات وصورة الغلاف إلى Drive عند الحفظ</p>
-
                         <div class="mb-4">
-                            <p class="text-xs font-semibold text-gray-500 mb-2">صورة غلاف المرجع</p>
+                            <div class="flex items-center justify-between gap-3 mb-2">
+                                <p class="text-xs font-semibold text-gray-600">صورة غلاف المرجع</p>
+                                <label class="cursor-pointer glass-icon-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 shrink-0">
+                                    <i class="ph ph-image text-sm"></i> إرفاق
+                                    <input type="file" accept="image/*" class="hidden" onchange="rlHandleCoverFile(event)">
+                                </label>
+                            </div>
                             <div id="rlCoverPreviewWrap" class="hidden mb-2 w-28">
                                 <div class="relative w-28 h-36 rounded-lg overflow-hidden border border-white/40">
                                     <img id="rlCoverPreviewImg" src="" class="w-full h-full object-cover">
@@ -3130,19 +3134,17 @@
                                     </button>
                                 </div>
                             </div>
-                            <label class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 w-fit">
-                                <i class="ph ph-image text-sm"></i> إرفاق صورة الغلاف
-                                <input type="file" accept="image/*" class="hidden" onchange="rlHandleCoverFile(event)">
-                            </label>
                         </div>
 
                         <div>
-                            <p class="text-xs font-semibold text-gray-500 mb-2">مستندات المرجع (أي صيغة)</p>
+                            <div class="flex items-center justify-between gap-3 mb-2">
+                                <p class="text-xs font-semibold text-gray-600">مستندات المرجع (أي صيغة)</p>
+                                <label class="cursor-pointer glass-icon-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 shrink-0">
+                                    <i class="ph ph-file-arrow-up text-sm"></i> إرفاق
+                                    <input type="file" multiple class="hidden" onchange="rlHandleDocFiles(event)">
+                                </label>
+                            </div>
                             <div id="rlFilesPreview" class="hidden flex flex-wrap gap-3 mb-3"></div>
-                            <label class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 w-fit">
-                                <i class="ph ph-file-arrow-up text-sm"></i> إرفاق مستند
-                                <input type="file" multiple class="hidden" onchange="rlHandleDocFiles(event)">
-                            </label>
                         </div>
                     </div>
 
@@ -10154,7 +10156,7 @@
                 footer.innerHTML = `
                     <div class="glass-panel rounded-xl p-3 text-center">
                         <p class="text-[11px] text-amber-600 mb-2"><i class="ph ph-warning-circle"></i> يرجى تفعيل بوابة Google Drive من الإعدادات أولاً لإضافة مرفقات</p>
-                        <button onclick="document.getElementById('acAttachModal').remove(); showSyncView();" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:border-primary/40">فتح إعدادات المزامنة لتسجيل الدخول</button>
+                        <button onclick="document.getElementById('acAttachModal').remove(); if(typeof showFirebaseSettings==='function') showFirebaseSettings(); else showSettingsSidebar();" class="glass-panel px-3 py-1.5 rounded-lg text-xs font-semibold text-primary hover:border-primary/40">فتح إعدادات Google Drive</button>
                     </div>`;
                 return;
             }
@@ -11413,6 +11415,177 @@
                 reader.readAsDataURL(file);
             });
         }
+
+        // ── التقاط صورة أو تسجيل فيديو مباشر من الكاميرا (الموسوعة الطلابية) ──
+        let _spCamStream = null;
+        let _spCamRecorder = null;
+        let _spCamChunks = [];
+        let _spCamTimer = null;
+        let _spCamFacing = 'environment';
+
+        function spStopCameraStream() {
+            if (_spCamTimer) { clearInterval(_spCamTimer); _spCamTimer = null; }
+            if (_spCamRecorder && _spCamRecorder.state !== 'inactive') {
+                try { _spCamRecorder.stop(); } catch (e) {}
+            }
+            _spCamRecorder = null;
+            if (_spCamStream) {
+                _spCamStream.getTracks().forEach(t => t.stop());
+                _spCamStream = null;
+            }
+        }
+        function spCloseCameraCaptureModal() {
+            spStopCameraStream();
+            document.getElementById('spCameraCaptureModal')?.remove();
+        }
+        async function spStartCameraPreview(videoEl) {
+            spStopCameraStream();
+            try {
+                _spCamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: _spCamFacing } },
+                    audio: true
+                });
+            } catch (e) {
+                _spCamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: _spCamFacing } },
+                    audio: false
+                });
+            }
+            if (videoEl) {
+                videoEl.srcObject = _spCamStream;
+                await videoEl.play().catch(() => {});
+            }
+        }
+        async function spOpenCameraCaptureModal() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                document.getElementById('spCameraFallbackInput')?.click();
+                return;
+            }
+            document.getElementById('spCameraCaptureModal')?.remove();
+            const modal = document.createElement('div');
+            modal.id = 'spCameraCaptureModal';
+            modal.className = 'fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4';
+            modal.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" dir="rtl">
+                    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                        <h3 class="font-bold text-gray-800 flex items-center gap-2 text-sm">
+                            <i class="ph ph-video-camera text-primary text-lg"></i> التقاط صورة / فيديو
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="spCamFlipBtn" class="glass-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-gray-600" title="تبديل الكاميرا">
+                                <i class="ph ph-camera-rotate"></i>
+                            </button>
+                            <button type="button" onclick="spCloseCameraCaptureModal()" class="glass-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-red-500">
+                                <i class="ph ph-x"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="relative bg-black aspect-[4/3] flex items-center justify-center">
+                        <video id="spCamVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                        <div id="spCamRecBadge" class="hidden absolute top-3 right-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                            <span id="spCamRecTime">00:00</span>
+                        </div>
+                    </div>
+                    <div class="p-4 flex items-center justify-center gap-3">
+                        <button type="button" id="spCamSnapBtn" class="flex-1 bg-primary text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-primary/90">
+                            <i class="ph ph-camera text-base"></i> التقاط صورة
+                        </button>
+                        <button type="button" id="spCamRecBtn" class="flex-1 bg-red-600 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-red-700">
+                            <i class="ph ph-record text-base"></i> بدء فيديو
+                        </button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+
+            const videoEl = document.getElementById('spCamVideo');
+            try {
+                await spStartCameraPreview(videoEl);
+            } catch (err) {
+                spCloseCameraCaptureModal();
+                showToast?.('⚠️ تعذّر فتح الكاميرا مباشرةً — سيتم فتح اختيار الكاميرا/الملف.', 'warning');
+                document.getElementById('spCameraFallbackInput')?.click();
+                return;
+            }
+
+            document.getElementById('spCamFlipBtn').onclick = async () => {
+                _spCamFacing = _spCamFacing === 'environment' ? 'user' : 'environment';
+                try { await spStartCameraPreview(videoEl); } catch (e) {}
+            };
+
+            document.getElementById('spCamSnapBtn').onclick = async () => {
+                if (!videoEl.videoWidth) return;
+                const canvas = document.createElement('canvas');
+                canvas.width = videoEl.videoWidth;
+                canvas.height = videoEl.videoHeight;
+                canvas.getContext('2d').drawImage(videoEl, 0, 0);
+                canvas.toBlob(async blob => {
+                    if (!blob) return;
+                    const fname = 'photo_' + Date.now() + '.jpg';
+                    const file = new File([blob], fname, { type: 'image/jpeg' });
+                    const dataUrl = await spReadFileAsDataURL(file);
+                    spPendingImages.push({ file, dataUrl, name: fname });
+                    spRenderAttachmentsPreview();
+                    showToast?.('✅ تم التقاط الصورة وإضافتها للمرفقات', 'success');
+                    spCloseCameraCaptureModal();
+                }, 'image/jpeg', 0.9);
+            };
+
+            document.getElementById('spCamRecBtn').onclick = () => {
+                const recBtn = document.getElementById('spCamRecBtn');
+                const badge = document.getElementById('spCamRecBadge');
+                const timeEl = document.getElementById('spCamRecTime');
+                if (_spCamRecorder && _spCamRecorder.state === 'recording') {
+                    _spCamRecorder.stop();
+                    return;
+                }
+                if (!_spCamStream || typeof MediaRecorder === 'undefined') {
+                    showToast?.('⚠️ تسجيل الفيديو غير مدعوم في هذا المتصفح', 'warning');
+                    return;
+                }
+                _spCamChunks = [];
+                const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus'
+                    : (MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm');
+                _spCamRecorder = new MediaRecorder(_spCamStream, { mimeType: mime });
+                _spCamRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) _spCamChunks.push(e.data); };
+                _spCamRecorder.onstop = () => {
+                    if (_spCamTimer) { clearInterval(_spCamTimer); _spCamTimer = null; }
+                    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+                    const blob = new Blob(_spCamChunks, { type: mime.split(';')[0] });
+                    const fname = 'video_' + Date.now() + '.' + ext;
+                    const file = new File([blob], fname, { type: blob.type });
+                    spPendingPdfs.push({ file, name: fname, isVideo: true });
+                    spRenderAttachmentsPreview();
+                    showToast?.('✅ تم تسجيل الفيديو وإضافته للمرفقات', 'success');
+                    spCloseCameraCaptureModal();
+                };
+                _spCamRecorder.start();
+                let secs = 0;
+                badge.classList.remove('hidden');
+                timeEl.textContent = '00:00';
+                recBtn.innerHTML = '<i class="ph ph-stop-circle text-base"></i> إيقاف وحفظ';
+                _spCamTimer = setInterval(() => {
+                    secs++;
+                    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+                    const ss = String(secs % 60).padStart(2, '0');
+                    timeEl.textContent = mm + ':' + ss;
+                }, 1000);
+            };
+        }
+        async function spHandleCameraFallbackFile(event) {
+            const files = Array.from(event.target.files || []);
+            event.target.value = '';
+            for (const file of files) {
+                if (file.type && file.type.startsWith('image/')) {
+                    const dataUrl = await spReadFileAsDataURL(file);
+                    spPendingImages.push({ file, dataUrl, name: file.name });
+                } else {
+                    spPendingPdfs.push({ file, name: file.name, isVideo: true });
+                }
+            }
+            spRenderAttachmentsPreview();
+        }
+
         async function spHandleImageFiles(event) {
             const files = Array.from(event.target.files || []);
             event.target.value = '';
@@ -11473,6 +11646,22 @@
             const storageAvailable = typeof firebase.storage === 'function' && firebase.apps.some(a => a.name === '[DEFAULT]');
 
             async function uploadOne(file, folder) {
+                if (typeof isCloudDriveReady === 'function' && isCloudDriveReady()) {
+                    try {
+                        const folderId = await getOrCreateAttachFolder();
+                        const uploaded = await driveUploadBinaryFile(file, folderId);
+                        await driveMakeFilePublic(uploaded.id);
+                        return {
+                            name: uploaded.name || file.name,
+                            url: file.type && file.type.startsWith('image/') ? driveFileViewUrl(uploaded.id) : driveFilePreviewUrl(uploaded.id),
+                            downloadUrl: driveFileDownloadUrl(uploaded.id),
+                            driveFileId: uploaded.id,
+                            mimeType: uploaded.mimeType || file.type || ''
+                        };
+                    } catch (err) {
+                        console.warn('spUploadAttachments: فشل الرفع إلى Google Drive، سيتم استخدام البديل:', err);
+                    }
+                }
                 if (storageAvailable) {
                     try {
                         const storage = firebase.storage();
@@ -12079,10 +12268,7 @@
                     showToast?.('⚠️ يرجى تفعيل بوابة Google Drive من الإعدادات أولاً', 'error');
                     return;
                 }
-                if (!gapiReady) {
-                    try { await initGapi(); }
-                    catch (e) { showToast?.('❌ تعذّرت تهيئة Google API — تحقق من إعدادات المزامنة', 'error'); return; }
-                }
+
             }
 
             const statusEl = document.getElementById('rlSaveStatus');
@@ -13235,10 +13421,7 @@
                 showToast?.('⚠️ يرجى تفعيل بوابة Google Drive من الإعدادات أولاً', 'error');
                 return;
             }
-            if (!gapiReady) {
-                try { await initGapi(); }
-                catch (e) { showToast?.('❌ تعذّرت تهيئة Google API — تحقق من إعدادات المزامنة', 'error'); return; }
-            }
+
 
             const MAX_SIZE = 200 * 1024 * 1024; // 200MB — حد تحذيري لمحتوى فيديو الجلسات
             if (file.size > MAX_SIZE) {
@@ -13258,7 +13441,7 @@
                 // منع النسخ/التنزيل/الطباعة لمن يملك رابط العرض فقط — يبقى
                 // بإمكان المعاينة داخل التطبيق (iframe) فقط
                 try {
-                    await gapi.client.drive.files.update({ fileId: uploaded.id, resource: { copyRequiresWriterPermission: true } });
+                    await window.MedBoxDrive.updateFileMeta(uploaded.id, { copyRequiresWriterPermission: true });
                 } catch (permErr) {
                     console.warn('nsHandleFileSelected: تعذّر ضبط قيد منع التنزيل:', permErr);
                 }
