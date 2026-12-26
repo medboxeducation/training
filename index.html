@@ -2285,6 +2285,69 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- ربط Google Drive الآمن عبر Cloudflare Worker (بدون أي كلمات مرور داخل التطبيق) -->
+                <div id="googleDriveSettingsCard" class="glass-element rounded-2xl p-6 max-w-2xl mt-6">
+                    <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+                        <h3 class="text-lg font-bold text-gray-700 flex items-center gap-2">
+                            <i class="ph ph-google-drive-logo text-emerald-600 text-2xl"></i> ربط Google Drive الآمن (بوابة مشفّرة)
+                        </h3>
+                        <span id="gdStatusBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-gray-200 text-gray-600">غير مفعّل</span>
+                    </div>
+
+                    <div class="rounded-xl p-3 mb-4 text-xs leading-relaxed bg-emerald-50/80 border border-emerald-200 text-emerald-900">
+                        <i class="ph ph-shield-check font-bold"></i>
+                        <strong>حماية كاملة:</strong> لا يُخزَّن إيميل Google أو كلمة المرور أو <code>refresh_token</code> داخل التطبيق أو Firestore أبداً. جميع المفاتيح السرية تبقى مشفّرة داخل <strong>Cloudflare Worker Secrets</strong>، ويتجدد التوكن تلقائياً في الخلفية لأي مستخدم موافق عليه.
+                    </div>
+
+                    <div class="space-y-3">
+                        <label class="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 cursor-pointer">
+                            <input type="checkbox" id="gdEnabled" class="accent-primary w-4 h-4 rounded">
+                            <span>تفعيل التخزين والمرفقات عبر Google Drive</span>
+                        </label>
+                        <div>
+                            <label class="text-xs font-semibold text-gray-600 block mb-1">رابط بوابة Cloudflare Worker <span class="text-red-500">*</span></label>
+                            <input id="gdWorkerUrl" type="url" dir="ltr"
+                                class="w-full glass-panel rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                placeholder="https://medbox-drive-proxy.your-name.workers.dev">
+                        </div>
+                        <div>
+                            <label class="text-xs font-semibold text-gray-600 block mb-1">معرّف المجلد الرئيسي (Root Folder ID) <span class="text-gray-400 font-normal">(اختياري إن كان محدداً في أسرار Worker)</span></label>
+                            <input id="gdRootFolderId" type="text" dir="ltr"
+                                class="w-full glass-panel rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                placeholder="1AbCDeFgHiJkLmNoPqRsTuVwXyZ...">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 mt-4 pt-4 border-t border-white/40">
+                        <button type="button" class="flex-1 bg-primary text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors flex items-center justify-center gap-1.5" onclick="saveGoogleDriveSettings()">
+                            <i class="ph ph-check-circle"></i> حفظ إعدادات Drive
+                        </button>
+                        <button type="button" class="flex-1 glass-panel py-2.5 rounded-lg text-sm font-semibold text-emerald-700 hover:border-emerald-400 transition-colors flex items-center justify-center gap-1.5" onclick="testGoogleDriveConnection()">
+                            <i class="ph ph-plugs-connected"></i> اختبار الاتصال وتجديد التوكن
+                        </button>
+                    </div>
+
+                    <div id="gdTestResult" class="hidden mt-3 text-xs rounded-lg p-2.5 border"></div>
+
+                    <div class="mt-4 pt-4 border-t border-white/40">
+                        <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                            <span class="text-xs font-bold text-gray-700">ملفات المجلد المتصل</span>
+                            <div class="flex items-center gap-2">
+                                <label class="glass-panel px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer hover:border-primary flex items-center gap-1">
+                                    <i class="ph ph-upload-simple text-primary"></i> رفع ملف
+                                    <input type="file" id="gdQuickUploadInput" class="hidden" onchange="handleQuickDriveUpload(this)">
+                                </label>
+                                <button type="button" class="glass-panel px-2.5 py-1.5 rounded-lg text-xs font-semibold hover:border-primary flex items-center gap-1" onclick="refreshGoogleDriveFilesPreview()">
+                                    <i class="ph ph-arrows-clockwise"></i> تحديث القائمة
+                                </button>
+                            </div>
+                        </div>
+                        <div id="gdFilesPreview" class="text-xs text-gray-500 max-h-52 overflow-y-auto space-y-1.5">
+                            اضغط «تحديث القائمة» لعرض ملفات المجلد.
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- ح. إعدادات القراءة الآلية OCR/ICR (Gemini API) -->
@@ -14847,7 +14910,7 @@
         
             const data = {
                 nameAr, nameEn, phone,
-                whatsappCode: el('WhatsappCode')?.value || '+966',
+                whatsappCode: el('WhatsappCode')?.value || '+963',
                 whatsapp, telegram: val('Telegram'), email,
                 registrationDate: regDate,
                 degree: val('Degree'), otherCerts: val('OtherCerts'),
@@ -20720,8 +20783,175 @@
         let activeTraineeId = null;
         let traineeCodeCounter = 1;
 
-        // قائمة مفاتيح الدول لواتساب
+        // ─── تحويل الاسم العربي إلى الإنجليزي تلقائياً (مع إمكانية التعديل اليدوي) ───
+        const _AR_NAME_DICT = {
+            'محمد':'Mohammed','محمود':'Mahmoud','أحمد':'Ahmad','احمد':'Ahmad','علي':'Ali','حسن':'Hassan','حسين':'Hussein',
+            'عمر':'Omar','عثمان':'Othman','خالد':'Khaled','يوسف':'Youssef','إبراهيم':'Ibrahim','ابراهيم':'Ibrahim',
+            'مصطفى':'Mustafa','طارق':'Tareq','عبدالله':'Abdullah','عبدالرحمن':'Abdulrahman','عبدالعزيز':'Abdulaziz',
+            'عبدالكريم':'Abdulkarim','عبدالمجيد':'Abdulmajid','عبداللطيف':'Abdullatif','عبدالرحيم':'Abdulrahim',
+            'هاني':'Hani','بكر':'Bakr','سعيد':'Saeed','سعد':'Saad','سامر':'Samer','سمير':'Samir','باسل':'Basel',
+            'فراس':'Firas','مازن':'Mazen','أنس':'Anas','انس':'Anas','زيد':'Zaid','كريم':'Karim','رامي':'Rami',
+            'يزن':'Yazan','ليث':'Laith','تيم':'Taim','وليد':'Walid','نبيل':'Nabil','ناصر':'Nasser','ياسر':'Yasser',
+            'عمار':'Ammar','أمين':'Amin','امين':'Amin','حمزة':'Hamza','بلال':'Bilal','سالم':'Salem','سليمان':'Sulaiman',
+            'صالح':'Saleh','جمال':'Jamal','جلال':'Jalal','رياض':'Riad','زياد':'Ziad','شادي':'Shadi','فادي':'Fadi',
+            'هادي':'Hadi','وسيم':'Wassim','ماجد':'Majed','هشام':'Hisham','أيمن':'Ayman','ايمن':'Ayman','إياد':'Iyad',
+            'اياد':'Iyad','مؤيد':'Moayad','قصي':'Qusai','عدي':'Odai','علاء':'Alaa','بهاء':'Bahaa','ضياء':'Diaa',
+            'مراد':'Mourad','راشد':'Rashed','فيصل':'Faisal','منير':'Munir','نزار':'Nizar','عماد':'Imad','جهاد':'Jihad',
+            'غسان':'Ghassan','عدنان':'Adnan','كميل':'Kamil','بشار':'Bashar','طلال':'Talal','صفوان':'Safwan','مهند':'Mohannad',
+            'فاطمة':'Fatima','فاطمه':'Fatima','عائشة':'Aisha','مريم':'Maryam','سارة':'Sara','ساره':'Sara','نور':'Noor',
+            'ريم':'Reem','هبة':'Heba','هبه':'Heba','رنا':'Rana','لينا':'Lina','آية':'Aya','اية':'Aya','زينب':'Zainab',
+            'خديجة':'Khadija','سلمى':'Salma','هدى':'Huda','دعاء':'Duaa','آلاء':'Alaa','منى':'Mona','مها':'Maha',
+            'أمل':'Amal','امل':'Amal','ندى':'Nada','رغد':'Raghad','شهد':'Shahd','جود':'Joud','تالا':'Tala','روان':'Rawan',
+            'دانة':'Dana','دانا':'Dana','رزان':'Razan','حلا':'Hala','ياسمين':'Yasmine','لمى':'Lama','سما':'Sama',
+            'ليلى':'Layla','علا':'Ola','نهى':'Noha','سوسن':'Sawsan','عبير':'Abeer','أريج':'Areej','غادة':'Ghada',
+            'أسماء':'Asmaa','اسماء':'Asmaa','شيماء':'Shaimaa','هند':'Hind','رشا':'Rasha','ديما':'Dima','ديمة':'Dima',
+            'إيمان':'Iman','ايمان':'Iman','حنان':'Hanan','أحلام':'Ahlam','نجوى':'Najwa','وفاء':'Wafaa','صفاء':'Safaa',
+            'الخطيب':'Al-Khatib','الحمصي':'Al-Homsi','الشامي':'Al-Shami','الحلبي':'Al-Halabi','الدمشقي':'Al-Dimashqi',
+            'الزعبي':'Al-Zoubi','الحريري':'Al-Hariri','الرفاعي':'Al-Rifai','العلي':'Al-Ali','المصري':'Al-Masri',
+            'الأحمد':'Al-Ahmad','المحمد':'Al-Mohammed','الحسن':'Al-Hassan','الحسين':'Al-Hussein','السعيد':'Al-Saeed',
+            'أبو':'Abu','ابو':'Abu','بن':'Bin','ابن':'Ibn','عبد':'Abd'
+        };
+        const _AR_CHAR_MAP = {
+            'ا':'a','أ':'a','إ':'i','آ':'aa','ب':'b','ت':'t','ث':'th','ج':'j','ح':'h','خ':'kh',
+            'د':'d','ذ':'dh','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z',
+            'ع':'a','غ':'gh','ف':'f','ق':'q','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','ة':'a',
+            'و':'o','ؤ':'o','ي':'i','ى':'a','ئ':'e','ء':'','َ':'a','ُ':'u','ِ':'i','ّ':'','ْ':''
+        };
+        function transliterateArabicToEnglish(text) {
+            if (!text || !text.trim()) return '';
+            const words = text.trim().split(/\s+/);
+            return words.map(w => {
+                if (!/[\u0600-\u06FF]/.test(w)) return w;
+                if (_AR_NAME_DICT[w]) return _AR_NAME_DICT[w];
+                let core = w, prefix = '';
+                if (w.startsWith('ال') && w.length > 3) {
+                    const rest = w.slice(2);
+                    if (_AR_NAME_DICT[rest]) return 'Al-' + _AR_NAME_DICT[rest];
+                    prefix = 'Al-';
+                    core = rest;
+                }
+                let out = '';
+                for (let i = 0; i < core.length; i++) {
+                    const ch = core[i];
+                    out += (_AR_CHAR_MAP[ch] !== undefined) ? _AR_CHAR_MAP[ch] : ch;
+                }
+                if (!out) return '';
+                return prefix + out.charAt(0).toUpperCase() + out.slice(1);
+            }).filter(Boolean).join(' ');
+        }
+        function setupAutoArabicToEnglish(arId, enId, onUpdateFn, isEditExisting) {
+            const arEl = document.getElementById(arId);
+            const enEl = document.getElementById(enId);
+            if (!arEl || !enEl) return;
+            enEl.dataset.manualEdit = (isEditExisting && enEl.value.trim()) ? '1' : '';
+            arEl.addEventListener('input', () => {
+                if (enEl.dataset.manualEdit === '1') return;
+                enEl.value = transliterateArabicToEnglish(arEl.value);
+                if (typeof onUpdateFn === 'function') onUpdateFn();
+            });
+            enEl.addEventListener('input', () => {
+                enEl.dataset.manualEdit = enEl.value.trim() ? '1' : '';
+                if (typeof onUpdateFn === 'function') onUpdateFn();
+            });
+        }
+        function buildUnifiedContactHtml(prefix, countryOptions) {
+            return `
+                <div class="rounded-xl p-3.5 border border-primary/25 bg-primary/5 space-y-2.5">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <label class="text-sm font-bold text-primary flex items-center gap-1.5">
+                            <i class="ph ph-phone-call"></i> رقم موحّد للتواصل (اختياري للتسهيل)
+                        </label>
+                        <span class="text-[11px] text-gray-500">اكتب الرقم مرة واحدة وطبّقه على الحسابات المحددة</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="${prefix}UnifiedCode" class="glass-panel rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 bg-transparent w-40 shrink-0">
+                            ${countryOptions}
+                        </select>
+                        <input id="${prefix}UnifiedPhone" type="tel" dir="ltr"
+                            class="flex-1 glass-panel rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-left bg-white/80"
+                            placeholder="09xxxxxxxx">
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 pt-0.5 text-xs font-semibold text-gray-700">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="${prefix}UseMobile" class="accent-primary w-4 h-4 rounded" checked>
+                            <span>موبايل</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="${prefix}UseWa" class="accent-emerald-600 w-4 h-4 rounded" checked>
+                            <span>واتساب</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="${prefix}UseTg" class="accent-sky-600 w-4 h-4 rounded" checked>
+                            <span>تيليغرام</span>
+                        </label>
+                    </div>
+                </div>`;
+        }
+        function setupUnifiedContactSync(prefix, isEdit, editData) {
+            const uCode = document.getElementById(prefix + 'UnifiedCode');
+            const uNum  = document.getElementById(prefix + 'UnifiedPhone');
+            const chkM  = document.getElementById(prefix + 'UseMobile');
+            const chkW  = document.getElementById(prefix + 'UseWa');
+            const chkT  = document.getElementById(prefix + 'UseTg');
+            const phoneEl = document.getElementById(prefix + 'Phone');
+            const waCodeEl = document.getElementById(prefix + 'WhatsappCode');
+            const waEl = document.getElementById(prefix + 'Whatsapp');
+            const tgEl = document.getElementById(prefix + 'Telegram');
+            if (!uCode || !uNum || !chkM || !chkW || !chkT) return;
+
+            if (isEdit && editData) {
+                const edCode = editData.whatsappCode || '+963';
+                uCode.value = edCode;
+                if (waCodeEl) waCodeEl.value = edCode;
+                const clean = s => String(s || '').replace(/\s+/g, '');
+                const baseP = clean(editData.phone);
+                const sameWa = !!(baseP && clean(editData.whatsapp) && (clean(editData.whatsapp) === baseP || clean(editData.whatsapp) === baseP.replace(/^0/, '')));
+                const sameTg = !!(baseP && clean(editData.telegram) && clean(editData.telegram) === baseP);
+                if (sameWa || sameTg) {
+                    uNum.value = editData.phone || '';
+                    chkM.checked = true;
+                    chkW.checked = sameWa;
+                    chkT.checked = sameTg;
+                } else {
+                    uNum.value = '';
+                    chkM.checked = false;
+                    chkW.checked = false;
+                    chkT.checked = false;
+                }
+            }
+
+            function setLocked(el, locked) {
+                if (!el) return;
+                el.readOnly = locked;
+                el.classList.toggle('opacity-60', locked);
+                el.classList.toggle('bg-gray-100/70', locked);
+            }
+            function syncAll() {
+                const raw = (uNum.value || '').trim();
+                const code = uCode.value || '+963';
+                const hasVal = raw.length > 0;
+                const waNum = raw.replace(/^0+/, '');
+                if (chkM.checked && hasVal) { if (phoneEl) phoneEl.value = raw; }
+                setLocked(phoneEl, chkM.checked && hasVal);
+                if (chkW.checked && hasVal) {
+                    if (waCodeEl) waCodeEl.value = code;
+                    if (waEl) waEl.value = waNum;
+                }
+                setLocked(waEl, chkW.checked && hasVal);
+                if (waCodeEl) waCodeEl.disabled = chkW.checked && hasVal;
+                if (chkT.checked && hasVal) { if (tgEl) tgEl.value = raw; }
+                setLocked(tgEl, chkT.checked && hasVal);
+            }
+            [uCode, uNum, chkM, chkW, chkT].forEach(el => {
+                el.addEventListener('input', syncAll);
+                el.addEventListener('change', syncAll);
+            });
+            syncAll();
+        }
+
+        // قائمة مفاتيح الدول لواتساب (الافتراضي: سوريا +963)
         const countryCodes = [
+            { code: '+963', flag: '🇸🇾', name: 'سوريا' },
             { code: '+966', flag: '🇸🇦', name: 'السعودية' },
             { code: '+971', flag: '🇦🇪', name: 'الإمارات' },
             { code: '+965', flag: '🇰🇼', name: 'الكويت' },
@@ -20730,7 +20960,6 @@
             { code: '+968', flag: '🇴🇲', name: 'عُمان' },
             { code: '+962', flag: '🇯🇴', name: 'الأردن' },
             { code: '+961', flag: '🇱🇧', name: 'لبنان' },
-            { code: '+963', flag: '🇸🇾', name: 'سوريا' },
             { code: '+964', flag: '🇮🇶', name: 'العراق' },
             { code: '+20',  flag: '🇪🇬', name: 'مصر' },
             { code: '+218', flag: '🇱🇾', name: 'ليبيا' },
@@ -21171,7 +21400,7 @@
                         ${trainee.phone ? `<a href="tel:${escapeHtml(trainee.phone)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-green-600 hover:bg-green-50 hover:border-green-300" title="اتصال"><i class="ph ph-phone text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-phone text-sm text-gray-400"></i></span>`}
                         ${trainee.phone ? `<a href="sms:${escapeHtml(trainee.phone)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-50 hover:border-blue-300" title="رسالة نصية"><i class="ph ph-chat-circle text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-chat-circle text-sm text-gray-400"></i></span>`}
                         <button onclick="event.stopPropagation(); openTraineeChat('${trainee.id}')" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-primary hover:bg-primary/10" title="محادثة"><i class="ph ph-chats-circle text-sm"></i></button>
-                        ${trainee.whatsapp ? `<a href="https://wa.me/${(trainee.whatsappCode||'+966').replace('+','')}${trainee.whatsapp.replace(/^0/,'')}" target="_blank" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300" title="واتساب"><i class="ph ph-whatsapp-logo text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-whatsapp-logo text-sm text-gray-400"></i></span>`}
+                        ${trainee.whatsapp ? `<a href="https://wa.me/${(trainee.whatsappCode||'+963').replace('+','')}${trainee.whatsapp.replace(/^0/,'')}" target="_blank" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300" title="واتساب"><i class="ph ph-whatsapp-logo text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-whatsapp-logo text-sm text-gray-400"></i></span>`}
                         ${trainee.email ? `<a href="mailto:${escapeHtml(trainee.email)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-orange-600 hover:bg-orange-50 hover:border-orange-300" title="إيميل"><i class="ph ph-envelope text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-envelope text-sm text-gray-400"></i></span>`}
                     </div>
                 `;
@@ -21239,7 +21468,7 @@
                                 ${trainee.phone ? `<a href="tel:${escapeHtml(trainee.phone)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-green-600 flex items-center justify-center gap-1 hover:border-green-400 hover:bg-green-50 transition-colors"><i class="ph ph-phone"></i> اتصال</a>` : ''}
                                 ${trainee.phone ? `<a href="sms:${escapeHtml(trainee.phone)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-blue-600 flex items-center justify-center gap-1 hover:border-blue-400 hover:bg-blue-50 transition-colors"><i class="ph ph-chat-circle"></i> رسالة</a>` : ''}
                                 <button onclick="openTraineeChat('${trainee.id}')" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1 hover:border-primary/40 hover:bg-primary/10 transition-colors"><i class="ph ph-chats-circle"></i> محادثة</button>
-                                ${trainee.whatsapp ? `<a href="https://wa.me/${(trainee.whatsappCode||'+966').replace('+','')}${trainee.whatsapp.replace(/^0/,'')}" target="_blank" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"><i class="ph ph-whatsapp-logo"></i> واتساب</a>` : ''}
+                                ${trainee.whatsapp ? `<a href="https://wa.me/${(trainee.whatsappCode||'+963').replace('+','')}${trainee.whatsapp.replace(/^0/,'')}" target="_blank" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"><i class="ph ph-whatsapp-logo"></i> واتساب</a>` : ''}
                                 ${trainee.email ? `<a href="mailto:${escapeHtml(trainee.email)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-orange-600 flex items-center justify-center gap-1 hover:border-orange-400 hover:bg-orange-50 transition-colors"><i class="ph ph-envelope"></i> إيميل</a>` : ''}
                             </div>
                         </div>
@@ -23753,7 +23982,7 @@
 
             const hasWa = !!(person.whatsapp || person.phone);
             const waNumber = person.whatsapp
-                ? (person.whatsappCode || '+966').replace('+', '') + person.whatsapp.replace(/^0/, '')
+                ? (person.whatsappCode || '+963').replace('+', '') + person.whatsapp.replace(/^0/, '')
                 : (person.phone || '').replace(/\D/g, '');
             const msg = `مرحباً ${person.nameAr}،\n\nتم إنشاء حساب الدخول الخاص بك على منصة MedBox. Edu.\n\n📧 البريد الإلكتروني: ${person.email}\n🔑 يرجى فتح البريد الوارد لإعادة تعيين كلمة المرور والدخول للمنصة.\n\nفي حال لم يصلك البريد، تحقق من مجلد الرسائل غير المرغوب فيها (Spam).`;
 
@@ -24074,7 +24303,7 @@
             if (existingModal) existingModal.remove();
 
             const countryOptions = countryCodes.map(c =>
-                `<option value="${c.code}" ${c.code === '+966' ? 'selected' : ''}>${c.flag} ${c.name} (${c.code})</option>`
+                `<option value="${c.code}" ${c.code === '+963' ? 'selected' : ''}>${c.flag} ${c.name} (${c.code})</option>`
             ).join('');
 
             const modal = document.createElement('div');
@@ -24139,11 +24368,12 @@
                                 class="w-full glass-panel rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                                 placeholder="مثال: عمّان — الجبيهة">
                         </div>
+                        ${buildUnifiedContactHtml('rt', countryOptions)}
                         <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الهاتف <span class="text-red-500">*</span></label>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الهاتف (موبايل) <span class="text-red-500">*</span></label>
                             <input id="rtPhone" type="tel" dir="ltr" value="${escapeHtml(isEdit ? editData.phone : '')}"
                                 class="w-full glass-panel rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-left"
-                                placeholder="05xxxxxxxx">
+                                placeholder="09xxxxxxxx">
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الواتساب <span class="text-red-500">*</span></label>
@@ -24153,7 +24383,7 @@
                                 </select>
                                 <input id="rtWhatsapp" type="tel" dir="ltr" value="${isEdit ? editData.whatsapp : ''}"
                                     class="flex-1 glass-panel rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-left"
-                                    placeholder="5xxxxxxxx">
+                                    placeholder="9xxxxxxxx">
                             </div>
                         </div>
                         <div>
@@ -24214,12 +24444,8 @@
             `;
             document.body.appendChild(modal);
 
-            if (isEdit && editData.whatsappCode) {
-                setTimeout(() => {
-                    const sel = document.getElementById('rtWhatsappCode');
-                    if (sel) sel.value = editData.whatsappCode;
-                }, 50);
-            }
+            setupAutoArabicToEnglish('rtNameAr', 'rtNameEn', autoGenTraineeCode, isEdit);
+            setupUnifiedContactSync('rt', isEdit, isEdit ? editData : null);
             if (!isEdit) autoGenTraineeCode();
             setTimeout(() => document.getElementById('rtNameAr')?.focus(), 80);
         }
@@ -24256,7 +24482,7 @@
             const nationalId = document.getElementById('rtNationalId')?.value.trim() || '';
             const address    = document.getElementById('rtAddress')?.value.trim() || '';
             const phone     = document.getElementById('rtPhone')?.value.trim() || '';
-            const whatsappCode = document.getElementById('rtWhatsappCode')?.value || '+966';
+            const whatsappCode = document.getElementById('rtWhatsappCode')?.value || '+963';
             const whatsapp  = document.getElementById('rtWhatsapp')?.value.trim() || '';
             const telegram  = document.getElementById('rtTelegram')?.value.trim() || '';
             const email     = document.getElementById('rtEmail')?.value.trim() || '';
@@ -24470,7 +24696,7 @@
                         ${trainer.phone ? `<a href="tel:${escapeHtml(trainer.phone)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-green-600 hover:bg-green-50 hover:border-green-300" title="اتصال"><i class="ph ph-phone text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-phone text-sm text-gray-400"></i></span>`}
                         ${trainer.phone ? `<a href="sms:${escapeHtml(trainer.phone)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-blue-600 hover:bg-blue-50 hover:border-blue-300" title="رسالة نصية"><i class="ph ph-chat-circle text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-chat-circle text-sm text-gray-400"></i></span>`}
                         <button onclick="event.stopPropagation(); openTrainerChat('${trainer.id}')" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-primary hover:bg-primary/10" title="محادثة"><i class="ph ph-chats-circle text-sm"></i></button>
-                        ${trainer.whatsapp ? `<a href="https://wa.me/${(trainer.whatsappCode||'+966').replace('+','')}${trainer.whatsapp.replace(/^0/,'')}" target="_blank" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300" title="واتساب"><i class="ph ph-whatsapp-logo text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-whatsapp-logo text-sm text-gray-400"></i></span>`}
+                        ${trainer.whatsapp ? `<a href="https://wa.me/${(trainer.whatsappCode||'+963').replace('+','')}${trainer.whatsapp.replace(/^0/,'')}" target="_blank" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300" title="واتساب"><i class="ph ph-whatsapp-logo text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-whatsapp-logo text-sm text-gray-400"></i></span>`}
                         ${trainer.email ? `<a href="mailto:${escapeHtml(trainer.email)}" onclick="event.stopPropagation()" class="flex-1 glass-icon-btn py-1.5 rounded-lg flex items-center justify-center text-orange-600 hover:bg-orange-50 hover:border-orange-300" title="إيميل"><i class="ph ph-envelope text-sm"></i></a>` : `<span class="flex-1 py-1.5 rounded-lg flex items-center justify-center opacity-25 glass-icon-btn cursor-not-allowed"><i class="ph ph-envelope text-sm text-gray-400"></i></span>`}
                     </div>
                 `;
@@ -24553,7 +24779,7 @@
                                 ${trainer.phone ? `<a href="tel:${escapeHtml(trainer.phone)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-green-600 flex items-center justify-center gap-1 hover:border-green-400 hover:bg-green-50 transition-colors"><i class="ph ph-phone"></i> اتصال</a>` : ''}
                                 ${trainer.phone ? `<a href="sms:${escapeHtml(trainer.phone)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-blue-600 flex items-center justify-center gap-1 hover:border-blue-400 hover:bg-blue-50 transition-colors"><i class="ph ph-chat-circle"></i> رسالة</a>` : ''}
                                 <button onclick="openTrainerChat('${trainer.id}')" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1 hover:border-primary/40 hover:bg-primary/10 transition-colors"><i class="ph ph-chats-circle"></i> محادثة</button>
-                                ${trainer.whatsapp ? `<a href="https://wa.me/${(trainer.whatsappCode||'+966').replace('+','')}${trainer.whatsapp.replace(/^0/,'')}" target="_blank" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"><i class="ph ph-whatsapp-logo"></i> واتساب</a>` : ''}
+                                ${trainer.whatsapp ? `<a href="https://wa.me/${(trainer.whatsappCode||'+963').replace('+','')}${trainer.whatsapp.replace(/^0/,'')}" target="_blank" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"><i class="ph ph-whatsapp-logo"></i> واتساب</a>` : ''}
                                 ${trainer.email ? `<a href="mailto:${escapeHtml(trainer.email)}" class="flex-1 min-w-[70px] glass-icon-btn py-2 rounded-xl text-xs font-semibold text-orange-600 flex items-center justify-center gap-1 hover:border-orange-400 hover:bg-orange-50 transition-colors"><i class="ph ph-envelope"></i> إيميل</a>` : ''}
                             </div>
                         </div>
@@ -24693,7 +24919,7 @@
             if (existingModal) existingModal.remove();
 
             const countryOptions = countryCodes.map(c =>
-                `<option value="${c.code}" ${c.code === '+966' ? 'selected' : ''}>${c.flag} ${c.name} (${c.code})</option>`
+                `<option value="${c.code}" ${c.code === '+963' ? 'selected' : ''}>${c.flag} ${c.name} (${c.code})</option>`
             ).join('');
 
             const modal = document.createElement('div');
@@ -24733,11 +24959,12 @@
                                 class="w-full glass-panel rounded-xl px-4 py-2.5 text-sm bg-gray-50/60 text-primary font-mono font-bold text-left focus:outline-none"
                                 placeholder="سيُولَّد تلقائياً">
                         </div>
+                        ${buildUnifiedContactHtml('rtr', countryOptions)}
                         <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الهاتف <span class="text-red-500">*</span></label>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الهاتف (موبايل) <span class="text-red-500">*</span></label>
                             <input id="rtrPhone" type="tel" dir="ltr" value="${escapeHtml(isEdit ? editData.phone : '')}"
                                 class="w-full glass-panel rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-left"
-                                placeholder="05xxxxxxxx">
+                                placeholder="09xxxxxxxx">
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1.5">رقم الواتساب <span class="text-red-500">*</span></label>
@@ -24747,7 +24974,7 @@
                                 </select>
                                 <input id="rtrWhatsapp" type="tel" dir="ltr" value="${isEdit ? editData.whatsapp : ''}"
                                     class="flex-1 glass-panel rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-left"
-                                    placeholder="5xxxxxxxx">
+                                    placeholder="9xxxxxxxx">
                             </div>
                         </div>
                         <div>
@@ -24864,12 +25091,8 @@
             `;
             document.body.appendChild(modal);
 
-            if (isEdit && editData.whatsappCode) {
-                setTimeout(() => {
-                    const sel = document.getElementById('rtrWhatsappCode');
-                    if (sel) sel.value = editData.whatsappCode;
-                }, 50);
-            }
+            setupAutoArabicToEnglish('rtrNameAr', 'rtrNameEn', autoGenTrainerCode, isEdit);
+            setupUnifiedContactSync('rtr', isEdit, isEdit ? editData : null);
             if (!isEdit) {
                 setTimeout(() => autoGenTrainerCode(), 80);
             }
@@ -24897,7 +25120,7 @@
             const nameEn       = document.getElementById('rtrNameEn')?.value.trim() || '';
             const code         = document.getElementById('rtrCode')?.value.trim() || '';
             const phone        = document.getElementById('rtrPhone')?.value.trim() || '';
-            const whatsappCode = document.getElementById('rtrWhatsappCode')?.value || '+966';
+            const whatsappCode = document.getElementById('rtrWhatsappCode')?.value || '+963';
             const whatsapp     = document.getElementById('rtrWhatsapp')?.value.trim() || '';
             const telegram     = document.getElementById('rtrTelegram')?.value.trim() || '';
             const email        = document.getElementById('rtrEmail')?.value.trim() || '';
@@ -45509,6 +45732,238 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         </button>
         <img id="paperCorrectionImagePreviewImg" src="" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl" onclick="event.stopPropagation()">
     </div>
+
+
+<script>
+// ─── بوابة Google Drive الآمنة (عبر Cloudflare Worker + تجديد توكن تلقائي) ───
+(function(){
+  const LS_KEY = 'medbox_gdrive_proxy_cfg_v1';
+
+  function loadLocal() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; }
+    catch(e) { return {}; }
+  }
+  function saveLocal(cfg) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(cfg)); } catch(e) {}
+  }
+  function getCfg() {
+    const c = loadLocal();
+    return {
+      enabled: !!c.enabled,
+      workerUrl: String(c.workerUrl || '').trim().replace(/\/+$/, ''),
+      rootFolderId: String(c.rootFolderId || '').trim()
+    };
+  }
+  function updateBadge(cfg) {
+    const badge = document.getElementById('gdStatusBadge');
+    if (!badge) return;
+    if (cfg.enabled && cfg.workerUrl) {
+      badge.textContent = 'مفعّل';
+      badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-700';
+    } else {
+      badge.textContent = 'غير مفعّل';
+      badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-gray-200 text-gray-600';
+    }
+  }
+  function syncForm(cfg) {
+    const en = document.getElementById('gdEnabled');
+    const wu = document.getElementById('gdWorkerUrl');
+    const rf = document.getElementById('gdRootFolderId');
+    if (en) en.checked = !!cfg.enabled;
+    if (wu) wu.value = cfg.workerUrl || '';
+    if (rf) rf.value = cfg.rootFolderId || '';
+    updateBadge(cfg);
+  }
+  async function getFirebaseIdToken() {
+    if (typeof firebase === 'undefined' || !firebase.auth || !firebase.auth().currentUser) {
+      throw new Error('يجب تسجيل الدخول بحساب موافق عليه أولاً.');
+    }
+    return await firebase.auth().currentUser.getIdToken(false);
+  }
+  async function callWorker(path, options) {
+    const cfg = getCfg();
+    if (!cfg.workerUrl) throw new Error('يرجى إدخال رابط بوابة Cloudflare Worker أولاً.');
+    const idToken = await getFirebaseIdToken();
+    const headers = Object.assign({}, (options && options.headers) || {}, { Authorization: 'Bearer ' + idToken });
+    const res = await fetch(cfg.workerUrl + path, Object.assign({}, options || {}, { headers }));
+    return res;
+  }
+
+  function showGdResult(msg, isErr) {
+    const box = document.getElementById('gdTestResult');
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.className = 'mt-3 text-xs rounded-lg p-2.5 border ' + (isErr ? 'bg-red-50 border-red-200 text-red-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800');
+    box.textContent = msg;
+  }
+  function fmtBytes(b) {
+    const n = Number(b || 0);
+    if (!n) return '—';
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+    return (n / 1024).toFixed(1) + ' KB';
+  }
+
+  window.MedBoxDrive = {
+    getConfig: getCfg,
+    async testConnection() {
+      const cfg = getCfg();
+      const q = cfg.rootFolderId ? ('?folderId=' + encodeURIComponent(cfg.rootFolderId)) : '';
+      const res = await callWorker('/ping' + q, { method: 'GET' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    },
+    async listFiles(folderId) {
+      const cfg = getCfg();
+      const target = folderId || cfg.rootFolderId;
+      const q = target ? ('?folderId=' + encodeURIComponent(target)) : '';
+      const res = await callWorker('/files' + q, { method: 'GET' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data.files || [];
+    },
+    async uploadFile(file, folderId, customName) {
+      const cfg = getCfg();
+      const fd = new FormData();
+      fd.append('file', file);
+      if (folderId || cfg.rootFolderId) fd.append('folderId', folderId || cfg.rootFolderId);
+      if (customName) fd.append('name', customName);
+      const res = await callWorker('/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data.file;
+    },
+    async downloadFile(fileId, fileName) {
+      const res = await callWorker('/file/' + encodeURIComponent(fileId), { method: 'GET' });
+      if (!res.ok) throw new Error('تعذر تحميل الملف (' + res.status + ')');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || 'file';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    },
+    async openFile(fileId) {
+      const res = await callWorker('/file/' + encodeURIComponent(fileId), { method: 'GET' });
+      if (!res.ok) throw new Error('تعذر فتح الملف (' + res.status + ')');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+    },
+    async deleteFile(fileId) {
+      const res = await callWorker('/file/' + encodeURIComponent(fileId), { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    }
+  };
+
+  window.saveGoogleDriveSettings = async function() {
+    if (typeof isRestrictedSubUser === 'function' && isRestrictedSubUser()) {
+      if (typeof hasPerm === 'function' && !hasPerm('manageFirebase') && !hasPerm('editSettings')) {
+        if (typeof showToast === 'function') showToast('ليس لديك صلاحية تعديل إعدادات Google Drive.', 'error');
+        return;
+      }
+    }
+    const cfg = {
+      enabled: !!document.getElementById('gdEnabled')?.checked,
+      workerUrl: String(document.getElementById('gdWorkerUrl')?.value || '').trim().replace(/\/+$/, ''),
+      rootFolderId: String(document.getElementById('gdRootFolderId')?.value || '').trim()
+    };
+    saveLocal(cfg);
+    updateBadge(cfg);
+    try {
+      if (typeof db !== 'undefined' && db) {
+        await db.collection('settings').doc('googleDrive').set({
+          enabled: cfg.enabled,
+          workerUrl: cfg.workerUrl,
+          rootFolderId: cfg.rootFolderId,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+      showGdResult('تم حفظ إعدادات بوابة Google Drive بنجاح (بدون أي مفاتيح سرية).', false);
+    } catch (e) {
+      showGdResult('تم الحفظ محلياً، لكن تعذر الحفظ في Firestore: ' + (e.message || e), true);
+    }
+  };
+
+  window.testGoogleDriveConnection = async function() {
+    const cfg = {
+      enabled: !!document.getElementById('gdEnabled')?.checked,
+      workerUrl: String(document.getElementById('gdWorkerUrl')?.value || '').trim().replace(/\/+$/, ''),
+      rootFolderId: String(document.getElementById('gdRootFolderId')?.value || '').trim()
+    };
+    saveLocal(cfg);
+    showGdResult('جاري التحقق من البوابة وتجديد توكن Google Drive...', false);
+    try {
+      const data = await window.MedBoxDrive.testConnection();
+      const q = data.storageQuota || {};
+      const quotaTxt = q.limit ? (' — المساحة المستخدمة: ' + fmtBytes(q.usage) + ' من ' + fmtBytes(q.limit)) : '';
+      showGdResult('تم الاتصال بنجاح! المجلد: ' + (data.folderName || 'My Drive') + quotaTxt, false);
+    } catch (e) {
+      showGdResult('فشل الاتصال: ' + (e.message || e), true);
+    }
+  };
+
+  window.refreshGoogleDriveFilesPreview = async function() {
+    const host = document.getElementById('gdFilesPreview');
+    if (!host) return;
+    host.textContent = 'جاري جلب الملفات...';
+    try {
+      const files = await window.MedBoxDrive.listFiles();
+      if (!files.length) { host.textContent = 'لا توجد ملفات داخل هذا المجلد حالياً.'; return; }
+      host.innerHTML = files.map(f => {
+        const safeName = String(f.name || '').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+        const safeId = String(f.id || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+        return '<div class="flex items-center justify-between gap-2 glass-panel rounded-lg px-2.5 py-1.5">'
+          + '<span class="truncate font-semibold text-gray-700" title="' + safeName + '">' + safeName + ' <span class="text-gray-400 font-normal">(' + fmtBytes(f.size) + ')</span></span>'
+          + '<div class="flex items-center gap-1 shrink-0">'
+          + '<button type="button" class="px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold hover:bg-primary/20" onclick="MedBoxDrive.openFile(\'' + safeId + '\').catch(e=>alert(e.message))">فتح</button>'
+          + '<button type="button" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100" onclick="MedBoxDrive.downloadFile(\'' + safeId + '\', \'' + safeName.replace(/'/g,'') + '\').catch(e=>alert(e.message))">تحميل</button>'
+          + '</div></div>';
+      }).join('');
+    } catch (e) {
+      host.textContent = 'تعذر عرض الملفات: ' + (e.message || e);
+    }
+  };
+
+  window.handleQuickDriveUpload = async function(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    showGdResult('جاري رفع "' + file.name + '" إلى Google Drive...', false);
+    try {
+      const up = await window.MedBoxDrive.uploadFile(file);
+      showGdResult('تم رفع "' + (up.name || file.name) + '" بنجاح إلى Google Drive!', false);
+      input.value = '';
+      refreshGoogleDriveFilesPreview();
+    } catch (e) {
+      showGdResult('فشل رفع الملف: ' + (e.message || e), true);
+    }
+  };
+
+  // تحميل الإعدادات عند فتح الصفحة (محلياً ثم من Firestore إن وُجدت)
+  document.addEventListener('DOMContentLoaded', () => {
+    syncForm(getCfg());
+    setTimeout(async () => {
+      try {
+        if (typeof db !== 'undefined' && db) {
+          const snap = await db.collection('settings').doc('googleDrive').get();
+          if (snap.exists) {
+            const d = snap.data() || {};
+            const cfg = { enabled: !!d.enabled, workerUrl: d.workerUrl || '', rootFolderId: d.rootFolderId || '' };
+            saveLocal(cfg);
+            syncForm(cfg);
+          }
+        }
+      } catch(e) {}
+    }, 1500);
+  });
+})();
+</script>
 
 </body>
 </html>
