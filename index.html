@@ -7789,7 +7789,7 @@
             // نستعلم عن المحادثات التي يكون فيها المستخدم الحالي أحد الطرفين
             // بدون orderBy لتجنّب الحاجة إلى Composite Index في Firestore
             // الترتيب يتم على جهاز المستخدم في دالة sortChatConversations
-            const _effectiveChatUid = (currentUser && currentUser.isRestrictedSubUser && currentUser.appUid) ? ('app_' + currentUser.appUid) : myUid;
+            const _effectiveChatUid = getEffectiveChatUid(currentUser);
             _chatConvsListener = db.collection('chats')
                 .where('participants', 'array-contains', _effectiveChatUid)
                 .onSnapshot(snap => {
@@ -7811,7 +7811,7 @@
                             code:          d.names?.[otherUid]?.code || d.code    || '',
                             lastMsg:       d.lastMsg   || '',
                             lastTimestamp: lastTs,
-                            unread:        d.unread?.[myUid] || 0,
+                            unread:        d.unread?.[_effectiveChatUid] || 0,
                         };
                     });
                     // مراقبة حضور كل طرف آخر
@@ -8009,6 +8009,18 @@
             performChatSearch(q);
         }
 
+        function getEffectiveChatUid(u) {
+            u = u || (typeof currentUser !== 'undefined' ? currentUser : null);
+            if (!u) return '';
+            if (u.appUid) return 'app_' + u.appUid;
+            return u.uid || '';
+        }
+
+        function _chatRoleLabelAr(role) {
+            const map = { admin: 'مدير', supervisor: 'مشرف', secretary: 'سكرتير', trainer: 'مدرب', trainee: 'متدرب', editor: 'محرر', viewer: 'مشاهد' };
+            return map[String(role || '').toLowerCase()] || (role || 'مستخدم');
+        }
+
         async function performChatSearch(q) {
             const resultsBox = document.getElementById('chatSearchResults');
             if (!resultsBox) return;
@@ -8043,11 +8055,56 @@
             registryTrainers.forEach(t => { if (personMatch(t)) results.push({ ...t, _type: 'trainer' }); });
             registryTrainees.forEach(t => { if (personMatch(t)) results.push({ ...t, _type: 'trainee' }); });
 
-            // البحث في المديرين
+            // البحث الذكي في مستخدمي حساب المدير (appUsersData)
             if (appUsersData.length > 0) {
-                appUsersData.forEach(u => {
-                    if (personMatch(u)) results.push({ ...u, nameAr: u.nameAr || u.name || u.username || u.email, _type: 'admin' });
-                });
+                const qLower = q.toLowerCase().trim();
+                const adminEmail = (currentUser && currentUser.email ? currentUser.email.toLowerCase().trim() : '');
+                const isExactAdminEmail = qLower.includes('@') && (
+                    (adminEmail && qLower === adminEmail) ||
+                    appUsersData.some(u => (u.email || '').toLowerCase().trim() === qLower)
+                );
+                const exactSubUser = appUsersData.find(u =>
+                    (u.username || '').toLowerCase().trim() === qLower
+                );
+
+                if (exactSubUser) {
+                    // عند البحث باسم مستخدم محدد (تابع لحساب المدير): عرضه فقط دون اقتراح أسماء أخرى
+                    results.length = 0;
+                    results.push({
+                        ...exactSubUser,
+                        nameAr: exactSubUser.fullName || exactSubUser.nameAr || exactSubUser.name || exactSubUser.username,
+                        nameEn: exactSubUser.email || (currentUser && currentUser.email) || '',
+                        code: _chatRoleLabelAr(exactSubUser.role),
+                        _type: 'admin',
+                        _isSubUser: true
+                    });
+                } else if (isExactAdminEmail) {
+                    // عند البحث بإيميل مدير البرنامج: عرض جميع المستخدمين التابعين له مع الصفة الوظيفية لكل منهم
+                    results.length = 0;
+                    appUsersData.forEach(u => {
+                        results.push({
+                            ...u,
+                            nameAr: u.fullName || u.nameAr || u.name || u.username || u.email,
+                            nameEn: u.email || (currentUser && currentUser.email) || '',
+                            code: _chatRoleLabelAr(u.role),
+                            _type: 'admin',
+                            _isSubUser: true
+                        });
+                    });
+                } else {
+                    appUsersData.forEach(u => {
+                        if (personMatch(u)) {
+                            results.push({
+                                ...u,
+                                nameAr: u.fullName || u.nameAr || u.name || u.username || u.email,
+                                nameEn: u.email || (currentUser && currentUser.email) || '',
+                                code: _chatRoleLabelAr(u.role),
+                                _type: 'admin',
+                                _isSubUser: true
+                            });
+                        }
+                    });
+                }
             }
 
             if (results.length === 0) {
@@ -8088,7 +8145,7 @@
             if (inp2) inp2.value = '';
             if (res)  res.classList.add('hidden');
 
-            const myUid = currentUser.uid;
+            const myUid = getEffectiveChatUid(currentUser);
 
             // تحديد معرف الطرف الآخر:
             // - المديرون (appUsers) لديهم uid من Firebase Auth مباشرة
@@ -8100,8 +8157,10 @@
             //   الطرف الآخر الحقيقية عند دخوله، فلا تصله الرسائل ولا تظهر
             //   حالة اتصاله بشكل صحيح.
             let otherUid;
-            if (user._type === 'admin' && (user.uid || user.id)) {
-                otherUid = user.uid || user.id;
+            if (user._isSubUser && (user.uid || user.id)) {
+                otherUid = 'app_' + (user.uid || user.id);
+            } else if (user._type === 'admin' && (user.uid || user.id)) {
+                otherUid = user.appUid ? ('app_' + user.appUid) : ('app_' + (user.uid || user.id));
             } else if (user._type === 'trainer' || user._type === 'trainee') {
                 if (!user.authUid) {
                     showToast('هذا الشخص ليس لديه حساب دخول مُفعّل بعد، لا يمكن بدء محادثة معه', 'error');
@@ -8120,8 +8179,9 @@
             }
 
             const convId = buildConvId(myUid, otherUid);
-            const myName    = currentUser.displayName || currentUser.nameAr || currentUser.email || myUid;
-            const otherName = user.nameAr || user.name || user.email || otherUid;
+            const myName    = currentUser.fullName || currentUser.username || currentUser.displayName || currentUser.nameAr || currentUser.email || myUid;
+            const myRoleAr  = currentUser.appUid ? _chatRoleLabelAr(currentUser.role) : '';
+            const otherName = user.nameAr || user.fullName || user.username || user.name || user.email || otherUid;
 
             // إنشاء وثيقة المحادثة في Firestore إن لم تكن موجودة
             try {
@@ -8131,8 +8191,8 @@
                     await convRef.set({
                         participants:  [myUid, otherUid].sort(),
                         names: {
-                            [myUid]:    { ar: myName,    en: currentUser.email || '', code: '' },
-                            [otherUid]: { ar: otherName, en: user.nameEn || '',       code: user.code || '' }
+                            [myUid]:    { ar: myName,    en: currentUser.email || '', code: myRoleAr },
+                            [otherUid]: { ar: otherName, en: user.nameEn || user.email || '', code: user.code || (user._isSubUser ? _chatRoleLabelAr(user.role) : '') }
                         },
                         lastMsg:       '',
                         lastTimestamp: firebase.firestore.FieldValue.serverTimestamp(),
@@ -9437,8 +9497,9 @@
             const otherUid = user._type === 'admin' ? (user.uid || user.id) : user.authUid;
             if (!otherUid) { showToast('تعذّر تحديد هوية المستخدم', 'error'); return; }
             const convId = buildConvId(myUid, otherUid);
-            const myName    = currentUser.displayName || currentUser.nameAr || currentUser.email || myUid;
-            const otherName = user.nameAr || user.name || user.email || otherUid;
+            const myName    = currentUser.fullName || currentUser.username || currentUser.displayName || currentUser.nameAr || currentUser.email || myUid;
+            const myRoleAr  = currentUser.appUid ? _chatRoleLabelAr(currentUser.role) : '';
+            const otherName = user.nameAr || user.fullName || user.username || user.name || user.email || otherUid;
             try {
                 const convRef = db.collection('chats').doc(convId);
                 const snap = await convRef.get();
@@ -42449,6 +42510,13 @@ async function _registerFcmToken() {
                 if (ev.data?.type === 'MEDBOX_NOTIF_CLICK' && typeof _dispatchNotifAction === 'function') {
                     _dispatchNotifAction(ev.data.data || {});
                 }
+                if (ev.data?.type === 'MEDBOX_CALL_ACTION') {
+                    if (ev.data.action === 'answer' && typeof window.acceptIncomingCall === 'function') {
+                        window.acceptIncomingCall();
+                    } else if (ev.data.action === 'reject' && typeof window.rejectIncomingCall === 'function') {
+                        window.rejectIncomingCall();
+                    }
+                }
             });
         }
 
@@ -42894,13 +42962,14 @@ function _listenChatForNotif() {
 
     // استمع لتغيّرات محادثات المستخدم الحالي
     if (_notifChatListener) _notifChatListener();
+    const _effNotifUid = (typeof getEffectiveChatUid === 'function') ? getEffectiveChatUid(cu) : cu.uid;
     _notifChatListener = rtcDb.collection('chats')
-        .where('participants', 'array-contains', cu.uid)
+        .where('participants', 'array-contains', _effNotifUid)
         .onSnapshot(snap => {
             snap.docChanges().forEach(change => {
                 if (change.type !== 'modified') return;
                 const data = change.doc.data();
-                const unreadCount = (data.unread || {})[cu.uid] || 0;
+                const unreadCount = (data.unread || {})[_effNotifUid] || 0;
                 if (unreadCount <= 0) return;
 
                 const convId = change.doc.id;
@@ -42935,7 +43004,7 @@ function _listenChatForNotif() {
                     addNotification({
                         type, action: 'new', title, body,
                         icon: isCall ? 'ph-phone' : (isVoice ? 'ph-microphone-stage' : 'ph-chat-circle-dots'),
-                        targetUids: [cu.uid],
+                        targetUids: [_effNotifUid],
                         convId, actionType: 'openChat'
                     });
                 }
