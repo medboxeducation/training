@@ -8538,9 +8538,28 @@
                 await convRef.collection('messages').add(payload);
                 const conv      = chatConversations.find(c => c.id === activeChatConvId);
                 const otherUid  = conv?.otherUid || '';
-                const updateObj = { lastMsg: text, lastTimestamp: firebase.firestore.FieldValue.serverTimestamp() };
+                const senderName = (currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                const updateObj = {
+                    lastMsg: text,
+                    lastSenderName: senderName,
+                    lastSenderUid: myUid,
+                    lastTimestamp: firebase.firestore.FieldValue.serverTimestamp()
+                };
                 if (otherUid) updateObj[`unread.${otherUid}`] = firebase.firestore.FieldValue.increment(1);
                 await convRef.update(updateObj);
+                // إرسال إشعار فوري للجرس ولإشعارات النظام على الموبايل واللابتوب متضمّناً اسم المرسل
+                if (otherUid && typeof addNotification === 'function') {
+                    addNotification({
+                        type: 'message',
+                        action: 'new',
+                        title: `💬 رسالة من ${senderName}`,
+                        body: text.slice(0, 80),
+                        icon: 'ph-chat-circle-dots',
+                        targetUids: [otherUid],
+                        convId: activeChatConvId,
+                        actionType: 'openChat'
+                    });
+                }
             } catch(err) {
                 console.error('send message error', err);
                 showToast('فشل إرسال الرسالة', 'error');
@@ -9535,9 +9554,27 @@
                     ts: firebase.firestore.FieldValue.serverTimestamp(),
                     localTs: Date.now()
                 });
-                const updateObj = { lastMsg: text, lastTimestamp: firebase.firestore.FieldValue.serverTimestamp() };
+                const senderName = (currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                const updateObj = {
+                    lastMsg: text,
+                    lastSenderName: senderName,
+                    lastSenderUid: myUid,
+                    lastTimestamp: firebase.firestore.FieldValue.serverTimestamp()
+                };
                 if (otherUid) updateObj[`unread.${otherUid}`] = firebase.firestore.FieldValue.increment(1);
                 await db.collection('chats').doc(convId).update(updateObj);
+                if (otherUid && typeof addNotification === 'function') {
+                    addNotification({
+                        type: 'message',
+                        action: 'new',
+                        title: `💬 رسالة من ${senderName}`,
+                        body: text.slice(0, 80),
+                        icon: 'ph-chat-circle-dots',
+                        targetUids: [otherUid],
+                        convId,
+                        actionType: 'openChat'
+                    });
+                }
                 showToast('↪️ تم توجيه الرسالة', 'success');
             } catch(e) { console.warn('forward message error', e); showToast('فشل توجيه الرسالة', 'error'); }
         }
@@ -11152,17 +11189,17 @@
                     const ref = await db.collection('academicCourses').add(data);
                     acEditingCourseId = ref.id;
                 }
-                if (_acIsNew && typeof addNotification === 'function') {
+                if (typeof addNotification === 'function') {
                     const _pub = (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
                     const _yrSem = [year ? ('للسنة ' + year) : '', semester ? ('فصل ' + semester) : ''].filter(Boolean).join(' ');
                     const _authPart = authorName ? ` للمؤلف "${authorName}"` : '';
                     const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || '';
                     addNotification({
                         type: 'pediaCourse',
-                        action: 'new',
-                        title: `📚 مقرر جديد${_progTitle ? ' — ' + _progTitle : ''}`,
-                        body: `قام ${_pub} بنشر مقرر "${courseName}"${_authPart}${_yrSem ? ' ' + _yrSem : ''}`,
-                        icon: 'ph-book-open',
+                        action: _acIsNew ? 'new' : 'edit',
+                        title: `${_acIsNew ? '📚 مقرر جديد' : '✏️ تعديل مقرر'}${_progTitle ? ' — ' + _progTitle : ''}`,
+                        body: `قام ${_pub} ${_acIsNew ? 'بنشر' : 'بتعديل'} مقرر "${courseName}"${_authPart}${_yrSem ? ' ' + _yrSem : ''}`,
+                        icon: _acIsNew ? 'ph-book-open' : 'ph-pencil-simple',
                         programKey: programKey || null,
                         targetRole: null
                     });
@@ -12225,25 +12262,26 @@
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 };
 
+                const _spIsNew = !spEditingEntryId;
                 if (spEditingEntryId) {
                     await db.collection('studentPediaEntries').doc(spEditingEntryId).set(data, { merge: true });
                 } else {
                     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                     await db.collection('studentPediaEntries').doc(entryId).set(data);
                     spEditingEntryId = entryId;
-                    if (typeof addNotification === 'function') {
-                        const _pub = spEntryDraft.traineeName || (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
-                        const _rolePrefix = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainee') ? 'الطالب ' : '';
-                        const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || programKey || 'البرنامج';
-                        addNotification({
-                            type: 'studentPedia',
-                            action: 'new',
-                            title: '🎓 معلومة طلابية جديدة',
-                            body: `قام ${_rolePrefix}${_pub} بنشر معلومة بعنوان "${title}" خاصة بطلاب "${_progTitle}"`,
-                            icon: 'ph-student',
-                            targetRole: null
-                        });
-                    }
+                }
+                if (typeof addNotification === 'function') {
+                    const _pub = spEntryDraft.traineeName || (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                    const _rolePrefix = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainee') ? 'الطالب ' : '';
+                    const _progTitle = (typeof programsData !== 'undefined' && programsData[programKey] && programsData[programKey].title) || programKey || 'البرنامج';
+                    addNotification({
+                        type: 'studentPedia',
+                        action: _spIsNew ? 'new' : 'edit',
+                        title: _spIsNew ? '🎓 معلومة طلابية جديدة' : '✏️ تعديل معلومة طلابية',
+                        body: `قام ${_rolePrefix}${_pub} ${_spIsNew ? 'بنشر' : 'بتعديل'} معلومة بعنوان "${title}" خاصة بطلاب "${_progTitle}"`,
+                        icon: _spIsNew ? 'ph-student' : 'ph-pencil-simple',
+                        targetRole: null
+                    });
                 }
                 showToast?.('✅ تم حفظ المعلومة بنجاح', 'success');
                 const savedId = spEditingEntryId;
@@ -12762,25 +12800,26 @@
                     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                 };
 
+                const _rlIsNew = !rlEditingEntryId;
                 if (rlEditingEntryId) {
                     await db.collection('refLibEntries').doc(rlEditingEntryId).set(data, { merge: true });
                 } else {
                     data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
                     await db.collection('refLibEntries').doc(entryId).set(data);
                     rlEditingEntryId = entryId;
-                    if (typeof addNotification === 'function') {
-                        const _pub = (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
-                        const _authPart = author ? ` للمؤلف "${author}"` : '';
-                        const _catPart = category ? ` — الفئة: ${category}` : '';
-                        addNotification({
-                            type: 'reference',
-                            action: 'new',
-                            title: '📖 مرجع جديد',
-                            body: `قام ${_pub} بنشر مرجع "${title}"${_authPart}${year ? ' ' + year : ''}${_catPart}`,
-                            icon: 'ph-books',
-                            targetRole: null
-                        });
-                    }
+                }
+                if (typeof addNotification === 'function') {
+                    const _pub = (typeof currentUser !== 'undefined' && currentUser && (currentUser.fullName || currentUser.displayName || currentUser.nameAr || currentUser.username || currentUser.email)) || 'مستخدم';
+                    const _authPart = author ? ` للمؤلف "${author}"` : '';
+                    const _catPart = category ? ` — الفئة: ${category}` : '';
+                    addNotification({
+                        type: 'reference',
+                        action: _rlIsNew ? 'new' : 'edit',
+                        title: _rlIsNew ? '📖 مرجع جديد' : '✏️ تعديل مرجع',
+                        body: `قام ${_pub} ${_rlIsNew ? 'بنشر' : 'بتعديل'} مرجع "${title}"${_authPart}${year ? ' ' + year : ''}${_catPart}`,
+                        icon: _rlIsNew ? 'ph-books' : 'ph-pencil-simple',
+                        targetRole: null
+                    });
                 }
 
                 showToast?.('✅ تم حفظ المرجع بنجاح', 'success');
@@ -19533,6 +19572,7 @@
                         ${hasPermission('editProgram') ? `<button class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors" onclick="editProgram('${programKey}')"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>` : ''}
                         ${hasPermission('deleteProgram') ? `<button class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors" onclick="deleteProgram('${programKey}')"><i class="ph ph-trash text-sm"></i> حذف</button>` : ''}
                         ${hasPermission('addCourse') ? `<button class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center gap-1.5 hover:bg-emerald-50 hover:border-emerald-300 transition-colors" onclick="addCourse('${programKey}')"><i class="ph ph-plus text-sm"></i> إضافة دورة</button>` : ''}
+                        <button class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-indigo-600 flex items-center gap-1.5 hover:bg-indigo-50 hover:border-indigo-300 transition-colors" onclick="window.openBatchManagerModal('${programKey}')"><i class="ph ph-stack text-sm"></i> الدفعات والمقررات</button>
                     </span>
                 ` : '';
             }
@@ -19552,6 +19592,7 @@
                         ${hasPermission('editProgram') ? `<button class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10" onclick="editProgram('${programKey}')"><i class="ph ph-pencil-simple"></i> تعديل</button>` : ''}
                         ${hasPermission('deleteProgram') ? `<button class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center justify-center gap-1.5 hover:bg-red-50 hover:border-red-300" onclick="deleteProgram('${programKey}')"><i class="ph ph-trash"></i> حذف</button>` : ''}
                         ${hasPermission('addCourse') ? `<button class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-emerald-600 flex items-center justify-center gap-1.5 hover:bg-emerald-50 hover:border-emerald-300" onclick="addCourse('${programKey}')"><i class="ph ph-plus"></i> إضافة دورة</button>` : ''}
+                        <button class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-indigo-600 flex items-center justify-center gap-1.5 hover:bg-indigo-50 hover:border-indigo-300" onclick="window.openBatchManagerModal('${programKey}')"><i class="ph ph-stack"></i> الدفعات والمقررات</button>
                     </div>` : ''}
                     <!-- بطاقة معلومات البرنامج -->
                     <div class="glass-element rounded-xl p-5">
@@ -41818,34 +41859,42 @@ ${questionsHtml}
     </div>
 </div>
 
-<!-- ② نافذة الاتصال الوارد -->
-<div id="webrtcIncomingModal" class="hidden fixed bottom-6 right-6 z-[9998] w-80"
-     style="animation: slideInRight 0.3s ease;">
-    <div class="glass-panel rounded-3xl p-5 shadow-2xl border border-white/60"
-         style="background:linear-gradient(135deg,rgba(255,255,255,0.9),rgba(7,144,172,0.08)); backdrop-filter:blur(20px);">
-        <div class="flex items-center gap-3 mb-4">
-            <div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <i id="webrtcIncomingIcon" class="ph ph-phone-call text-2xl text-primary animate-bounce"></i>
-            </div>
-            <div class="flex-1 min-w-0 text-right">
-                <p class="font-bold text-gray-800 text-sm truncate" id="webrtcIncomingCallerName">—</p>
-                <p class="text-xs text-gray-500" id="webrtcIncomingCallType">اتصال صوتي وارد…</p>
+<!-- ② نافذة الاتصال الوارد (ملء الشاشة على الموبايل والكمبيوتر) -->
+<div id="webrtcIncomingModal" class="hidden fixed inset-0 z-[10020] flex flex-col items-center justify-between py-16 px-6 text-white"
+     style="background:linear-gradient(160deg,#0f172a 0%,#056276 55%,#0790AC 100%); backdrop-filter:blur(16px);">
+    <div class="flex flex-col items-center text-center gap-2 mt-4">
+        <span class="text-xs tracking-wider uppercase text-white/70 font-semibold">MedBox. Edu</span>
+        <p class="text-sm text-white/85 font-medium" id="webrtcIncomingCallType">اتصال صوتي وارد…</p>
+    </div>
+
+    <div class="flex flex-col items-center text-center gap-5">
+        <div class="relative flex items-center justify-center">
+            <span class="absolute w-36 h-36 rounded-full bg-white/15 animate-ping"></span>
+            <span class="absolute w-32 h-32 rounded-full bg-white/20 animate-pulse"></span>
+            <div class="relative w-28 h-28 rounded-full bg-white/20 backdrop-blur-md border-2 border-white/50 shadow-2xl flex items-center justify-center">
+                <i id="webrtcIncomingIcon" class="ph ph-phone-call text-5xl text-white animate-bounce"></i>
             </div>
         </div>
-        <div class="flex gap-3">
-            <button onclick="answerWebRTCCall()"
-                class="flex-1 py-3 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 shadow-lg hover:scale-105 transition-transform"
-                style="background:linear-gradient(135deg,#22c55e,#16a34a);">
-                <i class="ph ph-phone text-base"></i>
-                <span>رد</span>
-            </button>
-            <button onclick="rejectWebRTCCall()"
-                class="flex-1 py-3 rounded-2xl font-bold text-sm text-white flex items-center justify-center gap-2 shadow-lg hover:scale-105 transition-transform"
+        <h2 class="font-bold text-3xl text-white drop-shadow max-w-[90vw] truncate" id="webrtcIncomingCallerName">—</h2>
+    </div>
+
+    <div class="flex items-center justify-center gap-12 w-full max-w-xs mb-6">
+        <button type="button" onclick="rejectWebRTCCall()"
+            class="flex flex-col items-center gap-2 group">
+            <span class="w-16 h-16 rounded-full flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform"
                 style="background:linear-gradient(135deg,#ef4444,#b91c1c);">
-                <i class="ph ph-phone-slash text-base"></i>
-                <span>رفض</span>
-            </button>
-        </div>
+                <i class="ph ph-phone-slash text-3xl"></i>
+            </span>
+            <span class="text-sm font-semibold text-white/90">رفض</span>
+        </button>
+        <button type="button" onclick="answerWebRTCCall()"
+            class="flex flex-col items-center gap-2 group">
+            <span class="w-16 h-16 rounded-full flex items-center justify-center text-white shadow-2xl group-hover:scale-110 transition-transform animate-pulse"
+                style="background:linear-gradient(135deg,#22c55e,#16a34a);">
+                <i class="ph ph-phone text-3xl"></i>
+            </span>
+            <span class="text-sm font-semibold text-white/90">رد</span>
+        </button>
     </div>
 </div>
 
@@ -42067,7 +42116,7 @@ function _showIncomingCallUI(callData) {
 
     if (nameEl) nameEl.textContent = callData.callerName || '—';
     if (typeEl) typeEl.textContent = callData.type === 'video' ? 'اتصال مرئي وارد…' : 'اتصال صوتي وارد…';
-    if (icon)   icon.className = callData.type === 'video' ? 'ph ph-video-camera text-2xl text-primary animate-bounce' : 'ph ph-phone-call text-2xl text-primary animate-bounce';
+    if (icon)   icon.className = callData.type === 'video' ? 'ph ph-video-camera text-5xl text-white animate-bounce' : 'ph ph-phone-call text-5xl text-white animate-bounce';
     if (modal)  modal.classList.remove('hidden');
 
     // ── إشعار المتصفح (OS-level) للمكالمة الواردة ──
@@ -42566,10 +42615,12 @@ async function _registerFcmToken() {
                     _dispatchNotifAction(ev.data.data || {});
                 }
                 if (ev.data?.type === 'MEDBOX_CALL_ACTION') {
-                    if (ev.data.action === 'answer' && typeof window.acceptIncomingCall === 'function') {
-                        window.acceptIncomingCall();
-                    } else if (ev.data.action === 'reject' && typeof window.rejectIncomingCall === 'function') {
-                        window.rejectIncomingCall();
+                    if (ev.data.action === 'answer') {
+                        if (typeof window.answerWebRTCCall === 'function') window.answerWebRTCCall();
+                        else if (typeof window.acceptIncomingCall === 'function') window.acceptIncomingCall();
+                    } else if (ev.data.action === 'reject') {
+                        if (typeof window.rejectWebRTCCall === 'function') window.rejectWebRTCCall();
+                        else if (typeof window.rejectIncomingCall === 'function') window.rejectIncomingCall();
                     }
                 }
             });
@@ -42995,7 +43046,7 @@ function _shouldShowNotif(data, userRole, cu) {
     if (targetRole && Array.isArray(targetRole)) return targetRole.includes(userRole);
 
     // الميزات الجديدة والمراجع والموسوعة الطلابية والمقررات المنشورة للجميع
-    if (type === 'feature' || type === 'reference' || type === 'studentPedia' || type === 'pediaCourse') return true;
+    if (type === 'feature' || type === 'reference' || type === 'studentPedia' || type === 'pediaCourse' || type === 'batch') return true;
     // الرسائل والمكالمات: بدون targetUids (حالة قديمة/احتياطية) تظهر للجميع
     if (type === 'message' || type === 'call') return true;
     // البرامج والدورات — تظهر للأدمن والمدربين دائماً، وللمتدرب فقط إن كان
@@ -43021,7 +43072,8 @@ function _defaultIcon(type) {
         message : 'ph-chat-circle-dots',
         call    : 'ph-phone',
         feature : 'ph-sparkle',
-        exam    : 'ph-exam'
+        exam    : 'ph-exam',
+        batch   : 'ph-stack'
     };
     return icons[type] || 'ph-bell';
 }
@@ -43054,8 +43106,8 @@ function _listenChatForNotif() {
                 const senderName = data.lastSenderName || 'مستخدم';
                 const lastMsg    = data.lastMsg || 'رسالة جديدة';
                 const isVoice    = lastMsg === '🎤 رسالة صوتية';
-                const title = isCall ? '📞 مكالمة واردة' : (isVoice ? '🎤 رسالة صوتية' : '💬 رسالة جديدة');
-                const body  = `من: ${senderName}${isVoice ? '' : ' — ' + lastMsg.slice(0,40)}`;
+                const title = isCall ? `📞 مكالمة من ${senderName}` : (isVoice ? `🎤 رسالة صوتية من ${senderName}` : `💬 رسالة من ${senderName}`);
+                const body  = isVoice ? 'أرسل لك رسالة صوتية' : lastMsg.slice(0, 80);
                 const now = Date.now();
 
                 // بدل إسقاط الإشعار الثاني بصمت عند وصول رسالتين خلال نافذة
@@ -46703,6 +46755,906 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
       } catch(e) {}
     }, 1500);
   });
+})();
+</script>
+
+
+<!-- ══════════════════════════════════════════════════════════════════
+     نظام الدفعات والمقررات (Batches & Multi-Course Offerings)
+     - الدفعة (Batch): مجموعة طلاب مسجلين مرة واحدة
+     - المقررات (Offerings): كل مقرر بمدرسه وعلاماته ووزنه المستقل
+     - كشف علامات موحّد + معدل مرجّح تلقائي + تكامل كامل مع الإشعارات
+     ══════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+    'use strict';
+
+    const COL = 'programBatches';
+    const state = {
+        programKey: '',
+        programTitle: '',
+        batches: [],
+        activeTab: 'list',      // 'list' | 'form' | 'grades'
+        editingBatchId: null,
+        activeBatchId: null,
+        formDraft: null,
+        loading: false,
+        saving: false,
+        traineeSearch: ''
+    };
+
+    function _esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function _uid(prefix) {
+        return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function _actorName() {
+        const cu = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
+        return (cu && (cu.displayName || cu.nameAr || cu.name || cu.email)) || 'المشرف';
+    }
+
+    function _role() {
+        return (typeof currentUser !== 'undefined' && currentUser && currentUser.role) || '';
+    }
+
+    function _isAdmin() {
+        return _role() === 'admin';
+    }
+
+    function _isTrainer() {
+        return _role() === 'trainer';
+    }
+
+    function _isTrainee() {
+        return _role() === 'trainee';
+    }
+
+    function _toast(msg, type) {
+        if (typeof showToast === 'function') {
+            showToast(msg, type || 'info');
+        } else {
+            alert(msg);
+        }
+    }
+
+    function _getTrainees() {
+        return (typeof registryTrainees !== 'undefined' && Array.isArray(registryTrainees)) ? registryTrainees : [];
+    }
+
+    function _getTrainers() {
+        return (typeof registryTrainers !== 'undefined' && Array.isArray(registryTrainers)) ? registryTrainers : [];
+    }
+
+    function _traineeName(id) {
+        const t = _getTrainees().find(x => x.id === id);
+        return (t && (t.nameAr || t.nameEn || t.name)) || id;
+    }
+
+    function _trainerLabel(tr) {
+        return tr.nameAr || tr.name || tr.displayName || tr.email || tr.id || '';
+    }
+
+    function _trainerMatchesCurrentUser(offering) {
+        if (_isAdmin()) return true;
+        if (!_isTrainer()) return false;
+        const cu = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : {};
+        const myName = String(cu.name || cu.displayName || cu.nameAr || '').trim();
+        const myId = String(cu.trainerId || cu.id || cu.uid || '').trim();
+        const ids = Array.isArray(offering.trainerIds) ? offering.trainerIds : [];
+        const names = Array.isArray(offering.trainerNames) ? offering.trainerNames : [];
+        if (myId && ids.includes(myId)) return true;
+        if (myName && names.some(n => n && (n.includes(myName) || myName.includes(n)))) return true;
+        return false;
+    }
+
+    function _visibleBatches() {
+        const role = _role();
+        if (role === 'admin') return state.batches;
+        if (role === 'trainer') {
+            return state.batches.filter(b => (b.offerings || []).some(o => _trainerMatchesCurrentUser(o)));
+        }
+        if (role === 'trainee') {
+            const tid = (typeof currentUser !== 'undefined' && currentUser && currentUser.traineeId) || '';
+            return tid ? state.batches.filter(b => (b.traineeIds || []).includes(tid)) : [];
+        }
+        return [];
+    }
+
+    function _calcStudentAvg(batch, traineeId) {
+        let weightedSum = 0;
+        let totalWeight = 0;
+        let failedCount = 0;
+        let gradedCount = 0;
+        (batch.offerings || []).forEach(o => {
+            const gObj = o.grades && o.grades[traineeId];
+            const raw = (gObj && gObj.total !== '' && gObj.total != null) ? Number(gObj.total) : NaN;
+            if (!Number.isFinite(raw)) return;
+            const w = Number(o.weight) > 0 ? Number(o.weight) : 1;
+            const pass = Number.isFinite(Number(o.passMark)) ? Number(o.passMark) : 60;
+            weightedSum += raw * w;
+            totalWeight += w;
+            gradedCount++;
+            if (raw < pass) failedCount++;
+        });
+        const avg = totalWeight > 0 ? (weightedSum / totalWeight) : null;
+        return { avg, gradedCount, totalCourses: (batch.offerings || []).length, failedCount };
+    }
+
+    function _notifyBatch(action, batch, extraBody, opts) {
+        if (typeof addNotification !== 'function') return;
+        const actor = _actorName();
+        const prog = batch.programTitle || state.programTitle || 'البرنامج';
+        const bName = batch.batchName || 'دفعة بدون اسم';
+        let title = '';
+        let body = '';
+        if (action === 'add') {
+            title = `إضافة دفعة جديدة — ${bName}`;
+            body = `قام ${actor} بإضافة الدفعة "${bName}" ضمن برنامج "${prog}" (${(batch.offerings || []).length} مقرر، ${(batch.traineeIds || []).length} متدرب)${extraBody ? ' — ' + extraBody : ''}`;
+        } else if (action === 'delete') {
+            title = `حذف دفعة — ${bName}`;
+            body = `قام ${actor} بحذف الدفعة "${bName}" من برنامج "${prog}"${extraBody ? ' — ' + extraBody : ''}`;
+        } else {
+            title = `تحديث دفعة — ${bName}`;
+            body = `قام ${actor} بتحديث الدفعة "${bName}" ضمن برنامج "${prog}"${extraBody ? ' — ' + extraBody : ''}`;
+        }
+        const payload = {
+            type: 'batch',
+            action: action,
+            title: title,
+            body: body,
+            icon: 'ph-stack',
+            programKey: batch.programKey || state.programKey || null
+        };
+        if (opts && Array.isArray(opts.targetTraineeIds) && opts.targetTraineeIds.length) {
+            payload.targetTraineeIds = opts.targetTraineeIds;
+        }
+        if (opts && Array.isArray(opts.targetTrainerNames) && opts.targetTrainerNames.length) {
+            payload.targetTrainerNames = opts.targetTrainerNames;
+        }
+        try {
+            addNotification(payload);
+        } catch (err) {
+            console.warn('notifyBatch failed:', err);
+        }
+    }
+
+    async function _ensureRegistries() {
+        try {
+            if (_getTrainees().length === 0 && typeof loadTraineesFromFirebase === 'function') {
+                await loadTraineesFromFirebase();
+            }
+        } catch (_) {}
+        try {
+            if (_getTrainers().length === 0 && typeof loadTrainersFromFirebase === 'function') {
+                await loadTrainersFromFirebase();
+            }
+        } catch (_) {}
+    }
+
+    async function _loadBatches() {
+        state.loading = true;
+        _render();
+        try {
+            if (typeof db === 'undefined' || !db) {
+                state.batches = [];
+                return;
+            }
+            const snap = await db.collection(COL)
+                .where('programKey', '==', state.programKey)
+                .get();
+            const list = [];
+            snap.forEach(doc => {
+                const d = doc.data() || {};
+                list.push(Object.assign({ id: doc.id }, d));
+            });
+            list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+            state.batches = list;
+        } catch (err) {
+            console.error('loadBatches error:', err);
+            _toast('تعذر تحميل الدفعات من قاعدة البيانات', 'error');
+        } finally {
+            state.loading = false;
+            _render();
+        }
+    }
+
+    function _ensureModalEl() {
+        let el = document.getElementById('mbxBatchManagerModal');
+        if (el) return el;
+        el = document.createElement('div');
+        el.id = 'mbxBatchManagerModal';
+        el.dir = 'rtl';
+        el.className = 'fixed inset-0 z-[10015] hidden items-center justify-center bg-black/50 backdrop-blur-sm p-2 md:p-4';
+        el.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200">
+                <div class="flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-l from-indigo-600 to-blue-600 text-white shrink-0">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                            <i class="ph ph-stack text-xl"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="font-bold text-sm md:text-base truncate" id="mbxBatchModalTitle">الدفعات والمقررات</h3>
+                            <p class="text-[11px] text-white/85 truncate" id="mbxBatchModalSub">تسجيل الدفعة مرة واحدة وإدارة كل مقرر ومدرسه وعلاماته بشكل مستقل</p>
+                        </div>
+                    </div>
+                    <button type="button" id="mbxBatchCloseBtn" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors shrink-0">
+                        <i class="ph ph-x text-lg"></i>
+                    </button>
+                </div>
+                <div id="mbxBatchTabs" class="flex items-center gap-1.5 px-4 py-2 bg-gray-50 border-b border-gray-200 overflow-x-auto shrink-0"></div>
+                <div id="mbxBatchBody" class="p-4 overflow-y-auto flex-1 bg-slate-50/60"></div>
+            </div>
+        `;
+        document.body.appendChild(el);
+        el.querySelector('#mbxBatchCloseBtn').addEventListener('click', window.closeBatchManagerModal);
+        el.addEventListener('click', (e) => {
+            if (e.target === el) window.closeBatchManagerModal();
+        });
+        return el;
+    }
+
+    function _renderTabs() {
+        const tabsEl = document.getElementById('mbxBatchTabs');
+        if (!tabsEl) return;
+        const canCreate = _isAdmin();
+        const activeBatch = state.batches.find(b => b.id === state.activeBatchId);
+        const btn = (id, label, icon, disabled) => {
+            const active = state.activeTab === id;
+            return `<button type="button" data-batch-tab="${id}" ${disabled ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'} ${disabled ? 'opacity-45 cursor-not-allowed' : ''}">
+                <i class="ph ${icon}"></i> ${label}
+            </button>`;
+        };
+        tabsEl.innerHTML = [
+            btn('list', 'قائمة الدفعات', 'ph-list-bullets', false),
+            canCreate ? btn('form', state.editingBatchId ? 'تعديل الدفعة' : 'إنشاء دفعة جديدة', 'ph-plus-circle', false) : '',
+            activeBatch ? btn('grades', `العلامات والمعدل: ${_esc(activeBatch.batchName)}`, 'ph-exam', false) : ''
+        ].join('');
+        tabsEl.querySelectorAll('[data-batch-tab]').forEach(b => {
+            b.addEventListener('click', () => {
+                const t = b.getAttribute('data-batch-tab');
+                if (t === 'form' && state.activeTab !== 'form') {
+                    _startCreateBatch();
+                } else {
+                    state.activeTab = t;
+                    _render();
+                }
+            });
+        });
+    }
+
+    function _renderList() {
+        if (state.loading) {
+            return `<div class="py-12 text-center text-gray-500 text-sm"><i class="ph ph-spinner animate-spin text-2xl text-indigo-600 mb-2 block"></i>جاري تحميل الدفعات...</div>`;
+        }
+        const list = _visibleBatches();
+        const emptyHint = _isAdmin()
+            ? 'لا توجد دفعات مسجلة لهذا البرنامج بعد. اضغط «إنشاء دفعة جديدة» لربط الطلاب والمقررات.'
+            : (_isTrainer()
+                ? 'لا توجد دفعات تتضمن مقررات مسندة إليك في هذا البرنامج.'
+                : 'لست مسجلاً في أي دفعة ضمن هذا البرنامج حالياً.');
+        let html = '';
+        if (_isAdmin()) {
+            html += `<div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div class="text-xs text-gray-500">إجمالي الدفعات: <strong class="text-gray-800">${list.length}</strong></div>
+                <button type="button" id="mbxNewBatchBtn" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                    <i class="ph ph-plus-circle text-sm"></i> إنشاء دفعة جديدة
+                </button>
+            </div>`;
+        }
+        if (!list.length) {
+            html += `<div class="bg-white rounded-2xl border border-dashed border-gray-300 p-8 text-center text-gray-500 text-sm">
+                <i class="ph ph-stack text-4xl text-gray-300 mb-2 block"></i>${emptyHint}
+            </div>`;
+            return html;
+        }
+        html += `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">`;
+        list.forEach(b => {
+            const offerings = Array.isArray(b.offerings) ? b.offerings : [];
+            const traineesCount = Array.isArray(b.traineeIds) ? b.traineeIds.length : 0;
+            const visibleOfferings = _isTrainer()
+                ? offerings.filter(o => _trainerMatchesCurrentUser(o))
+                : offerings;
+            html += `
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm hover:border-indigo-300 transition-colors flex flex-col gap-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <h4 class="font-bold text-sm text-gray-900 truncate">${_esc(b.batchName)}</h4>
+                            <p class="text-[11px] text-gray-500 mt-0.5">السنة: ${_esc(b.year || '—')} · ${traineesCount} متدرب · ${offerings.length} مقرر</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 shrink-0">${_esc(b.programTitle || state.programTitle)}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${visibleOfferings.map(o => `
+                            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px]">
+                                <i class="ph ph-book-open text-indigo-500"></i>
+                                <strong>${_esc(o.courseName)}</strong>
+                                <span class="text-gray-400">(${_esc((o.trainerNames || []).join('، ') || 'بدون مدرس')})</span>
+                            </span>
+                        `).join('') || '<span class="text-[11px] text-gray-400">لا توجد مقررات مضافة</span>'}
+                    </div>
+                    <div class="flex items-center gap-1.5 pt-2 border-t border-gray-100 flex-wrap">
+                        <button type="button" data-open-grades="${_esc(b.id)}" class="flex-1 min-w-[120px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1">
+                            <i class="ph ph-exam"></i> ${_isTrainee() ? 'عرض علاماتي والمعدل' : 'العلامات والمعدل'}
+                        </button>
+                        ${_isAdmin() ? `
+                            <button type="button" data-edit-batch="${_esc(b.id)}" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold flex items-center gap-1">
+                                <i class="ph ph-pencil-simple"></i> تعديل
+                            </button>
+                            <button type="button" data-del-batch="${_esc(b.id)}" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold flex items-center gap-1">
+                                <i class="ph ph-trash"></i> حذف
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        });
+        html += `</div>`;
+        return html;
+    }
+
+    function _renderForm() {
+        const d = state.formDraft || {
+            batchName: '',
+            year: String(new Date().getFullYear()),
+            traineeIds: [],
+            offerings: []
+        };
+        const allTrainees = _getTrainees();
+        const allTrainers = _getTrainers();
+        const q = (state.traineeSearch || '').trim().toLowerCase();
+        const filteredTrainees = q
+            ? allTrainees.filter(t => String(t.nameAr || t.nameEn || t.name || t.id || '').toLowerCase().includes(q))
+            : allTrainees;
+
+        return `
+            <div class="space-y-4">
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">اسم الدفعة *</label>
+                        <input id="mbxBatchNameInput" type="text" value="${_esc(d.batchName)}" placeholder="مثال: دفعة 2026 - الفصل الأول"
+                            class="w-full px-3 py-2 rounded-xl border border-gray-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">السنة الدراسية</label>
+                        <input id="mbxBatchYearInput" type="text" value="${_esc(d.year)}" placeholder="2026"
+                            class="w-full px-3 py-2 rounded-xl border border-gray-300 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <!-- المقررات والمدرسون -->
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <h4 class="text-xs font-bold text-gray-800 flex items-center gap-1.5"><i class="ph ph-books text-indigo-600 text-base"></i> مقررات الدفعة (${d.offerings.length})</h4>
+                            <p class="text-[11px] text-gray-500">لكل مقرر مدرّسه ووزنه وعلامة نجاحه وعلاماته المستقلة.</p>
+                        </div>
+                        <button type="button" id="mbxAddOfferingBtn" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1">
+                            <i class="ph ph-plus"></i> إضافة مقرر
+                        </button>
+                    </div>
+                    <div class="space-y-2.5" id="mbxOfferingsList">
+                        ${d.offerings.map((o, idx) => `
+                            <div class="p-3 rounded-xl bg-slate-50 border border-gray-200 grid grid-cols-1 md:grid-cols-12 gap-2 items-end" data-offering-idx="${idx}">
+                                <div class="md:col-span-4">
+                                    <label class="block text-[10px] font-bold text-gray-500 mb-1">اسم المقرر *</label>
+                                    <input type="text" data-of-field="courseName" value="${_esc(o.courseName)}" placeholder="مثال: التشريح الطبي"
+                                        class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-[10px] font-bold text-gray-500 mb-1">الرمز</label>
+                                    <input type="text" data-of-field="code" value="${_esc(o.code || '')}" placeholder="ANAT-101"
+                                        class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs bg-white" dir="ltr">
+                                </div>
+                                <div class="md:col-span-1">
+                                    <label class="block text-[10px] font-bold text-gray-500 mb-1">الوزن</label>
+                                    <input type="number" min="0.5" step="0.5" data-of-field="weight" value="${_esc(o.weight || 1)}"
+                                        class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white text-center">
+                                </div>
+                                <div class="md:col-span-1">
+                                    <label class="block text-[10px] font-bold text-gray-500 mb-1">النجاح</label>
+                                    <input type="number" min="0" max="100" data-of-field="passMark" value="${_esc(o.passMark != null ? o.passMark : 60)}"
+                                        class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white text-center">
+                                </div>
+                                <div class="md:col-span-3">
+                                    <label class="block text-[10px] font-bold text-gray-500 mb-1">المدرّس</label>
+                                    <select data-of-field="trainerSelect" class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
+                                        <option value="">— اختر مدرّساً —</option>
+                                        ${allTrainers.map(tr => {
+                                            const tid = String(tr.id || '');
+                                            const tname = _trainerLabel(tr);
+                                            const sel = (o.trainerIds && o.trainerIds.includes(tid)) || (o.trainerNames && o.trainerNames.includes(tname));
+                                            return `<option value="${_esc(tid)}||${_esc(tname)}" ${sel ? 'selected' : ''}>${_esc(tname)}</option>`;
+                                        }).join('')}
+                                    </select>
+                                </div>
+                                <div class="md:col-span-1 flex justify-end">
+                                    <button type="button" data-remove-offering="${idx}" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center" title="حذف المقرر">
+                                        <i class="ph ph-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('') || '<div class="text-xs text-gray-400 text-center py-3">اضغط «إضافة مقرر» لإضافة أول مقرر للدفعة.</div>'}
+                    </div>
+                </div>
+
+                <!-- طلاب الدفعة (يُسجلون مرة واحدة) -->
+                <div class="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                            <i class="ph ph-students text-emerald-600 text-base"></i> طلاب الدفعة (مختار: <span id="mbxSelectedTraineesCount" class="text-emerald-700">${d.traineeIds.length}</span>)
+                        </h4>
+                        <input id="mbxTraineeSearchInput" type="search" value="${_esc(state.traineeSearch)}" placeholder="بحث باسم المتدرب..."
+                            class="px-3 py-1.5 rounded-xl border border-gray-300 text-xs w-full sm:w-56 outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div class="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 border border-gray-100 rounded-xl p-2 bg-slate-50">
+                        ${filteredTrainees.map(t => {
+                            const checked = d.traineeIds.includes(t.id);
+                            return `<label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border ${checked ? 'border-emerald-400 bg-emerald-50/50' : 'border-gray-200'} cursor-pointer text-xs">
+                                <input type="checkbox" data-trainee-cb="${_esc(t.id)}" ${checked ? 'checked' : ''} class="accent-emerald-600">
+                                <span class="truncate">${_esc(t.nameAr || t.nameEn || t.name || t.id)}</span>
+                            </label>`;
+                        }).join('') || '<div class="col-span-full text-center text-xs text-gray-400 py-4">لا يوجد متدربون مطابقون.</div>'}
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" id="mbxCancelFormBtn" class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold">إلغاء</button>
+                    <button type="button" id="mbxSaveBatchBtn" ${state.saving ? 'disabled' : ''} class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50">
+                        <i class="ph ${state.saving ? 'ph-spinner animate-spin' : 'ph-floppy-disk'}"></i>
+                        ${state.editingBatchId ? 'حفظ تعديلات الدفعة' : 'حفظ الدفعة وإرسال إشعار'}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function _renderGrades() {
+        const batch = state.batches.find(b => b.id === state.activeBatchId);
+        if (!batch) return `<div class="text-center text-sm text-gray-500 py-10">الدفعة غير موجودة.</div>`;
+        const offerings = Array.isArray(batch.offerings) ? batch.offerings : [];
+        let traineeIds = Array.isArray(batch.traineeIds) ? batch.traineeIds : [];
+        if (_isTrainee()) {
+            const myTid = (typeof currentUser !== 'undefined' && currentUser && currentUser.traineeId) || '';
+            traineeIds = traineeIds.filter(id => id === myTid);
+        }
+        const canEditAny = _isAdmin() || (_isTrainer() && offerings.some(o => _trainerMatchesCurrentUser(o)));
+
+        return `
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-gray-200 p-3">
+                    <div>
+                        <h4 class="font-bold text-sm text-gray-900">${_esc(batch.batchName)}</h4>
+                        <p class="text-[11px] text-gray-500">${_esc(batch.programTitle || state.programTitle)} · ${traineeIds.length} متدرب · ${offerings.length} مقرر</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="mbxBackToListBtn" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1">
+                            <i class="ph ph-arrow-right"></i> رجوع
+                        </button>
+                        ${canEditAny ? `<button type="button" id="mbxSaveGradesBtn" ${state.saving ? 'disabled' : ''} class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50">
+                            <i class="ph ${state.saving ? 'ph-spinner animate-spin' : 'ph-floppy-disk'}"></i> حفظ العلامات وإرسال إشعار
+                        </button>` : ''}
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-gray-200 overflow-x-auto shadow-sm">
+                    <table class="w-full text-xs border-collapse min-w-[640px]">
+                        <thead>
+                            <tr class="bg-slate-100 text-gray-700 border-b border-gray-200">
+                                <th class="text-right px-3 py-2.5 font-bold sticky right-0 bg-slate-100 z-10 min-w-[160px]">المتدرب</th>
+                                ${offerings.map(o => `
+                                    <th class="text-center px-2 py-2 font-bold border-r border-gray-200 min-w-[115px]">
+                                        <div>${_esc(o.courseName)}</div>
+                                        <div class="text-[10px] font-normal text-gray-500">وزن: ${_esc(o.weight || 1)} · نجاح: ${_esc(o.passMark != null ? o.passMark : 60)}</div>
+                                    </th>
+                                `).join('')}
+                                <th class="text-center px-3 py-2.5 font-bold border-r border-gray-200 bg-indigo-50 text-indigo-800 min-w-[100px]">المعدل المرجّح</th>
+                                <th class="text-center px-3 py-2.5 font-bold border-r border-gray-200 bg-indigo-50 text-indigo-800 min-w-[90px]">الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${traineeIds.map(tid => {
+                                const stats = _calcStudentAvg(batch, tid);
+                                const avgTxt = stats.avg != null ? stats.avg.toFixed(1) : '—';
+                                const statusBadge = stats.gradedCount === 0
+                                    ? '<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">غير مرصود</span>'
+                                    : (stats.failedCount === 0
+                                        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">ناجح</span>'
+                                        : `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">راسب (${stats.failedCount})</span>`);
+                                return `
+                                    <tr class="border-b border-gray-100 hover:bg-slate-50/70">
+                                        <td class="px-3 py-2 font-semibold text-gray-800 sticky right-0 bg-white z-10">${_esc(_traineeName(tid))}</td>
+                                        ${offerings.map(o => {
+                                            const editable = _trainerMatchesCurrentUser(o);
+                                            const val = (o.grades && o.grades[tid] && o.grades[tid].total != null) ? o.grades[tid].total : '';
+                                            const num = val !== '' ? Number(val) : NaN;
+                                            const pass = Number.isFinite(Number(o.passMark)) ? Number(o.passMark) : 60;
+                                            const cls = Number.isFinite(num)
+                                                ? (num >= pass ? 'text-emerald-700 border-emerald-200 bg-emerald-50/40' : 'text-red-700 border-red-200 bg-red-50/40')
+                                                : 'border-gray-200';
+                                            if (editable) {
+                                                return `<td class="px-2 py-1.5 text-center border-r border-gray-100">
+                                                    <input type="number" min="0" max="100" step="0.5"
+                                                        data-grade-offering="${_esc(o.id)}" data-grade-trainee="${_esc(tid)}"
+                                                        value="${_esc(val)}" placeholder="—"
+                                                        class="w-20 px-2 py-1 rounded-lg border text-center font-bold outline-none focus:ring-2 focus:ring-indigo-400 ${cls}">
+                                                </td>`;
+                                            }
+                                            return `<td class="px-2 py-1.5 text-center border-r border-gray-100 font-bold ${Number.isFinite(num) ? (num >= pass ? 'text-emerald-700' : 'text-red-600') : 'text-gray-400'}">${val !== '' ? _esc(val) : '—'}</td>`;
+                                        }).join('')}
+                                        <td class="px-3 py-2 text-center font-extrabold text-indigo-700 border-r border-gray-200 bg-indigo-50/40" data-avg-cell="${_esc(tid)}">${avgTxt}</td>
+                                        <td class="px-3 py-2 text-center border-r border-gray-200 bg-indigo-50/40" data-status-cell="${_esc(tid)}">${statusBadge}</td>
+                                    </tr>
+                                `;
+                            }).join('') || `<tr><td colspan="${offerings.length + 3}" class="text-center py-8 text-gray-400">لا يوجد متدربون في هذه الدفعة.</td></tr>`}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
+    function _syncFormInputsIntoDraft() {
+        const d = state.formDraft;
+        if (!d) return;
+        const nameEl = document.getElementById('mbxBatchNameInput');
+        const yearEl = document.getElementById('mbxBatchYearInput');
+        if (nameEl) d.batchName = nameEl.value;
+        if (yearEl) d.year = yearEl.value;
+        document.querySelectorAll('[data-offering-idx]').forEach(row => {
+            const idx = Number(row.getAttribute('data-offering-idx'));
+            const o = d.offerings[idx];
+            if (!o) return;
+            const cn = row.querySelector('[data-of-field="courseName"]');
+            const cd = row.querySelector('[data-of-field="code"]');
+            const wt = row.querySelector('[data-of-field="weight"]');
+            const pm = row.querySelector('[data-of-field="passMark"]');
+            const ts = row.querySelector('[data-of-field="trainerSelect"]');
+            if (cn) o.courseName = cn.value;
+            if (cd) o.code = cd.value;
+            if (wt) o.weight = Number(wt.value) || 1;
+            if (pm) o.passMark = pm.value !== '' ? Number(pm.value) : 60;
+            if (ts) {
+                if (ts.value) {
+                    const parts = ts.value.split('||');
+                    o.trainerIds = [parts[0]];
+                    o.trainerNames = [parts.slice(1).join('||')];
+                } else {
+                    o.trainerIds = [];
+                    o.trainerNames = [];
+                }
+            }
+        });
+    }
+
+    function _startCreateBatch() {
+        state.editingBatchId = null;
+        state.traineeSearch = '';
+        state.formDraft = {
+            batchName: '',
+            year: String(new Date().getFullYear()),
+            traineeIds: [],
+            offerings: [{
+                id: _uid('off'),
+                courseName: '',
+                code: '',
+                weight: 1,
+                passMark: 60,
+                trainerIds: [],
+                trainerNames: [],
+                grades: {}
+            }]
+        };
+        state.activeTab = 'form';
+        _render();
+    }
+
+    function _startEditBatch(batchId) {
+        const b = state.batches.find(x => x.id === batchId);
+        if (!b) return;
+        state.editingBatchId = b.id;
+        state.traineeSearch = '';
+        state.formDraft = JSON.parse(JSON.stringify({
+            batchName: b.batchName || '',
+            year: b.year || String(new Date().getFullYear()),
+            traineeIds: Array.isArray(b.traineeIds) ? b.traineeIds : [],
+            offerings: Array.isArray(b.offerings) ? b.offerings : []
+        }));
+        state.activeTab = 'form';
+        _render();
+    }
+
+    async function _saveBatch() {
+        if (!_isAdmin()) return;
+        _syncFormInputsIntoDraft();
+        const d = state.formDraft;
+        const batchName = (d.batchName || '').trim();
+        if (!batchName) {
+            _toast('يرجى إدخال اسم الدفعة', 'warning');
+            return;
+        }
+        const cleanOfferings = (d.offerings || [])
+            .filter(o => (o.courseName || '').trim())
+            .map(o => ({
+                id: o.id || _uid('off'),
+                courseName: o.courseName.trim(),
+                code: (o.code || '').trim(),
+                weight: Number(o.weight) > 0 ? Number(o.weight) : 1,
+                passMark: Number.isFinite(Number(o.passMark)) ? Number(o.passMark) : 60,
+                trainerIds: Array.isArray(o.trainerIds) ? o.trainerIds : [],
+                trainerNames: Array.isArray(o.trainerNames) ? o.trainerNames : [],
+                grades: o.grades && typeof o.grades === 'object' ? o.grades : {}
+            }));
+        if (!cleanOfferings.length) {
+            _toast('أضف مقرراً واحداً على الأقل للدفعة', 'warning');
+            return;
+        }
+        if (typeof db === 'undefined' || !db) {
+            _toast('قاعدة البيانات غير متصلة حالياً', 'error');
+            return;
+        }
+
+        state.saving = true;
+        _render();
+        const isEdit = !!state.editingBatchId;
+        const now = Date.now();
+        const payload = {
+            programKey: state.programKey,
+            programTitle: state.programTitle,
+            batchName,
+            year: (d.year || '').trim(),
+            traineeIds: Array.from(new Set(d.traineeIds || [])),
+            offerings: cleanOfferings,
+            updatedAt: now
+        };
+
+        try {
+            if (isEdit) {
+                await db.collection(COL).doc(state.editingBatchId).set(payload, { merge: true });
+                _notifyBatch('edit', Object.assign({ id: state.editingBatchId }, payload), 'تم تعديل بيانات الدفعة أو المقررات أو الطلاب');
+                _toast('تم تحديث الدفعة وإرسال إشعار', 'success');
+            } else {
+                payload.createdBy = _actorName();
+                payload.createdAt = now;
+                const ref = await db.collection(COL).add(payload);
+                _notifyBatch('add', Object.assign({ id: ref.id }, payload), '');
+                _toast('تم إنشاء الدفعة وإرسال إشعار', 'success');
+            }
+            state.editingBatchId = null;
+            state.formDraft = null;
+            state.activeTab = 'list';
+            await _loadBatches();
+        } catch (err) {
+            console.error('saveBatch error:', err);
+            _toast('حدث خطأ أثناء حفظ الدفعة', 'error');
+        } finally {
+            state.saving = false;
+            _render();
+        }
+    }
+
+    async function _deleteBatch(batchId) {
+        if (!_isAdmin()) return;
+        const b = state.batches.find(x => x.id === batchId);
+        if (!b) return;
+        if (!confirm(`هل أنت متأكد من حذف الدفعة "${b.batchName}" وجميع علاماتها؟`)) return;
+        try {
+            await db.collection(COL).doc(batchId).delete();
+            _notifyBatch('delete', b, '');
+            if (state.activeBatchId === batchId) state.activeBatchId = null;
+            _toast('تم حذف الدفعة وإرسال إشعار', 'success');
+            await _loadBatches();
+        } catch (err) {
+            console.error('deleteBatch error:', err);
+            _toast('تعذر حذف الدفعة', 'error');
+        }
+    }
+
+    async function _saveGrades() {
+        const batch = state.batches.find(b => b.id === state.activeBatchId);
+        if (!batch) return;
+        const changedTrainees = new Set();
+        const changedCourses = new Set();
+
+        document.querySelectorAll('[data-grade-offering][data-grade-trainee]').forEach(inp => {
+            const oid = inp.getAttribute('data-grade-offering');
+            const tid = inp.getAttribute('data-grade-trainee');
+            const o = (batch.offerings || []).find(x => x.id === oid);
+            if (!o || !_trainerMatchesCurrentUser(o)) return;
+            if (!o.grades || typeof o.grades !== 'object') o.grades = {};
+            const raw = inp.value.trim();
+            const prev = (o.grades[tid] && o.grades[tid].total != null) ? String(o.grades[tid].total) : '';
+            if (raw !== prev) {
+                changedTrainees.add(tid);
+                changedCourses.add(o.courseName);
+            }
+            if (raw === '') {
+                delete o.grades[tid];
+            } else {
+                const n = Number(raw);
+                if (Number.isFinite(n)) {
+                    o.grades[tid] = { total: Math.max(0, Math.min(100, n)) };
+                }
+            }
+        });
+
+        state.saving = true;
+        _render();
+        try {
+            const now = Date.now();
+            await db.collection(COL).doc(batch.id).update({
+                offerings: batch.offerings,
+                updatedAt: now
+            });
+            batch.updatedAt = now;
+            const cList = Array.from(changedCourses);
+            const tList = Array.from(changedTrainees);
+            const extra = cList.length
+                ? `تم رصد/تحديث علامات: ${cList.join('، ')}`
+                : 'تم حفظ سجل العلامات';
+            _notifyBatch('edit', batch, extra, tList.length ? { targetTraineeIds: tList } : undefined);
+            _toast('تم حفظ العلامات وإرسال إشعار للطلاب والإدارة', 'success');
+        } catch (err) {
+            console.error('saveGrades error:', err);
+            _toast('تعذر حفظ العلامات', 'error');
+        } finally {
+            state.saving = false;
+            _render();
+        }
+    }
+
+    function _bindBodyEvents() {
+        const body = document.getElementById('mbxBatchBody');
+        if (!body) return;
+
+        // List actions
+        const newBtn = body.querySelector('#mbxNewBatchBtn');
+        if (newBtn) newBtn.addEventListener('click', _startCreateBatch);
+
+        body.querySelectorAll('[data-open-grades]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.activeBatchId = btn.getAttribute('data-open-grades');
+                state.activeTab = 'grades';
+                _render();
+            });
+        });
+        body.querySelectorAll('[data-edit-batch]').forEach(btn => {
+            btn.addEventListener('click', () => _startEditBatch(btn.getAttribute('data-edit-batch')));
+        });
+        body.querySelectorAll('[data-del-batch]').forEach(btn => {
+            btn.addEventListener('click', () => _deleteBatch(btn.getAttribute('data-del-batch')));
+        });
+
+        // Form actions
+        const addOfBtn = body.querySelector('#mbxAddOfferingBtn');
+        if (addOfBtn) addOfBtn.addEventListener('click', () => {
+            _syncFormInputsIntoDraft();
+            state.formDraft.offerings.push({
+                id: _uid('off'), courseName: '', code: '', weight: 1, passMark: 60,
+                trainerIds: [], trainerNames: [], grades: {}
+            });
+            _render();
+        });
+        body.querySelectorAll('[data-remove-offering]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                _syncFormInputsIntoDraft();
+                const idx = Number(btn.getAttribute('data-remove-offering'));
+                state.formDraft.offerings.splice(idx, 1);
+                _render();
+            });
+        });
+        body.querySelectorAll('[data-trainee-cb]').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const tid = cb.getAttribute('data-trainee-cb');
+                const set = new Set(state.formDraft.traineeIds || []);
+                if (cb.checked) set.add(tid); else set.delete(tid);
+                state.formDraft.traineeIds = Array.from(set);
+                const cnt = document.getElementById('mbxSelectedTraineesCount');
+                if (cnt) cnt.textContent = String(state.formDraft.traineeIds.length);
+            });
+        });
+        const tSearch = body.querySelector('#mbxTraineeSearchInput');
+        if (tSearch) {
+            tSearch.addEventListener('input', () => {
+                _syncFormInputsIntoDraft();
+                state.traineeSearch = tSearch.value;
+                _render();
+                const el = document.getElementById('mbxTraineeSearchInput');
+                if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+            });
+        }
+        const cancelBtn = body.querySelector('#mbxCancelFormBtn');
+        if (cancelBtn) cancelBtn.addEventListener('click', () => {
+            state.activeTab = 'list';
+            state.editingBatchId = null;
+            state.formDraft = null;
+            _render();
+        });
+        const saveBtn = body.querySelector('#mbxSaveBatchBtn');
+        if (saveBtn) saveBtn.addEventListener('click', _saveBatch);
+
+        // Grades actions
+        const backBtn = body.querySelector('#mbxBackToListBtn');
+        if (backBtn) backBtn.addEventListener('click', () => {
+            state.activeTab = 'list';
+            _render();
+        });
+        const saveGradesBtn = body.querySelector('#mbxSaveGradesBtn');
+        if (saveGradesBtn) saveGradesBtn.addEventListener('click', _saveGrades);
+
+        // Live recalculation of weighted GPA as user types
+        body.querySelectorAll('[data-grade-offering][data-grade-trainee]').forEach(inp => {
+            inp.addEventListener('input', () => {
+                const batch = state.batches.find(b => b.id === state.activeBatchId);
+                if (!batch) return;
+                const tid = inp.getAttribute('data-grade-trainee');
+                const oid = inp.getAttribute('data-grade-offering');
+                const o = (batch.offerings || []).find(x => x.id === oid);
+                if (!o) return;
+                if (!o.grades) o.grades = {};
+                const raw = inp.value.trim();
+                if (raw === '') delete o.grades[tid];
+                else {
+                    const n = Number(raw);
+                    if (Number.isFinite(n)) o.grades[tid] = { total: n };
+                }
+                const stats = _calcStudentAvg(batch, tid);
+                const avgCell = body.querySelector(`[data-avg-cell="${CSS.escape(tid)}"]`);
+                const stCell = body.querySelector(`[data-status-cell="${CSS.escape(tid)}"]`);
+                if (avgCell) avgCell.textContent = stats.avg != null ? stats.avg.toFixed(1) : '—';
+                if (stCell) {
+                    stCell.innerHTML = stats.gradedCount === 0
+                        ? '<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">غير مرصود</span>'
+                        : (stats.failedCount === 0
+                            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">ناجح</span>'
+                            : `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">راسب (${stats.failedCount})</span>`);
+                }
+            });
+        });
+    }
+
+    function _render() {
+        const titleEl = document.getElementById('mbxBatchModalTitle');
+        if (titleEl) titleEl.textContent = `الدفعات والمقررات — ${state.programTitle || state.programKey}`;
+        _renderTabs();
+        const body = document.getElementById('mbxBatchBody');
+        if (!body) return;
+        if (state.activeTab === 'form') body.innerHTML = _renderForm();
+        else if (state.activeTab === 'grades') body.innerHTML = _renderGrades();
+        else body.innerHTML = _renderList();
+        _bindBodyEvents();
+    }
+
+    window.openBatchManagerModal = async function (programKey) {
+        const prog = (typeof programsData !== 'undefined' && programsData) ? programsData[programKey] : null;
+        state.programKey = programKey;
+        state.programTitle = (prog && prog.title) || programKey;
+        state.activeTab = 'list';
+        state.editingBatchId = null;
+        state.activeBatchId = null;
+        state.formDraft = null;
+
+        const el = _ensureModalEl();
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+        await _ensureRegistries();
+        await _loadBatches();
+    };
+
+    window.closeBatchManagerModal = function () {
+        const el = document.getElementById('mbxBatchManagerModal');
+        if (!el) return;
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+    };
 })();
 </script>
 
