@@ -2744,7 +2744,7 @@
                          بواسطة acSetHeaderActionsView() / acSetHeaderActionsEdit() — صف كامل تحت
                          اسم المقرر والبرنامج في الشاشات الصغيرة (w-full)، وصف واحد مقابل الاسم
                          بدءاً من شاشات md فما فوق (md:w-auto) -->
-                    <div id="acHeaderActions" class="hidden items-center gap-1.5 flex-wrap flex-shrink-0 w-full md:w-auto justify-end md:justify-start"></div>
+                    <div id="acHeaderActions" class="hidden flex-row items-center gap-1.5 flex-nowrap flex-shrink-0 w-full md:w-auto justify-end md:justify-start"></div>
                 </div>
 
                 <!-- حالة افتراضية: لا يوجد مقرر قيد التصميم أو العرض -->
@@ -2832,6 +2832,23 @@
                         </div>
                     </div>
 
+                    <!-- بطاقة مرفقات المقرر (مضمنة بدون نافذة منبثقة) -->
+                    <div id="acInlineAttachCard" class="glass-element rounded-2xl p-5">
+                        <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                            <h3 class="font-bold text-gray-800 flex items-center gap-2">
+                                <i class="ph ph-paperclip text-primary"></i> مرفقات المقرر
+                                <span id="acInlineAttachCountBadge" class="hidden bg-primary text-white rounded-full min-w-[18px] h-[18px] px-1 text-[10px] font-bold flex items-center justify-center">0</span>
+                            </h3>
+                            <label class="cursor-pointer glass-icon-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 shrink-0">
+                                <i class="ph ph-upload-simple text-sm"></i> إرفاق ملفات
+                                <input type="file" id="acInlineAttachFileInput" accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx" multiple class="hidden" onchange="acHandleInlineAttachFiles(event)">
+                            </label>
+                        </div>
+                        <div id="acInlineAttachList" class="space-y-2">
+                            <p class="text-center text-xs text-gray-400 py-3">لا توجد مرفقات للمقرر بعد — اضغط "إرفاق ملفات" للإضافة</p>
+                        </div>
+                    </div>
+
                     <!-- القسم الثاني: محتوى المقرر (فصول/وحدات ← عناوين رئيسية ← عناوين فرعية رئيسية ← عناوين فرعية) -->
                     <div class="glass-element rounded-2xl p-5">
                         <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
@@ -2839,7 +2856,7 @@
                                 <i class="ph ph-text-align-right text-primary"></i> محتوى المقرر
                             </h3>
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <button onclick="acOpenSharedAttachmentsManager()" class="glass-icon-btn px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-primary text-xs font-semibold shrink-0">
+                                <button type="button" onclick="document.getElementById('acInlineAttachCard')?.scrollIntoView({behavior:'smooth',block:'start'})" class="glass-icon-btn px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-primary text-xs font-semibold shrink-0">
                                     <i class="ph ph-paperclip text-sm"></i> قائمة المرفقات
                                     <span id="acEditAttachCountBadge" class="hidden bg-primary text-white rounded-full min-w-[18px] h-[18px] px-1 text-[10px] font-bold flex items-center justify-center">0</span>
                                 </button>
@@ -3034,7 +3051,7 @@
                         <h2 id="rlHeaderTitle" class="text-xl font-bold text-gray-800">أبحاث ومراجع</h2>
                         <p id="rlHeaderSubtitle" class="text-xs text-gray-400">مكتبة الكتب والأبحاث العلمية المتاحة للاطلاع</p>
                     </div>
-                    <div id="rlHeaderActions" class="hidden items-center gap-1.5 flex-wrap flex-shrink-0"></div>
+                    <div id="rlHeaderActions" class="hidden flex-row items-center gap-1.5 flex-nowrap flex-shrink-0"></div>
                 </div>
 
                 <!-- حالة افتراضية: لا يوجد مرجع قيد الإضافة أو العرض -->
@@ -9658,6 +9675,7 @@
             acResetHeaderTitle();
             acSetHeaderActionsEdit();
             acUpdateAllAttachBadges();
+            if (typeof acRenderInlineAttachments === 'function') acRenderInlineAttachments();
             acCurrentMode = 'edit';
         }
 
@@ -9685,7 +9703,7 @@
             const el = document.getElementById('acHeaderActions');
             if (el) {
                 el.innerHTML = btns.map(b => acHeaderBtnDesktop(...b)).join('');
-                el.classList.remove('hidden'); el.classList.add('flex');
+                el.classList.remove('hidden'); el.classList.add('flex', 'flex-row');
             }
         }
         // إجراءات الهيدر أثناء تصميم/تعديل مقرر: إلغاء / حفظ
@@ -9699,7 +9717,7 @@
             const el = document.getElementById('acHeaderActions');
             if (el) {
                 el.innerHTML = btns.map(b => acHeaderBtnDesktop(...b)).join('');
-                el.classList.remove('hidden'); el.classList.add('flex');
+                el.classList.remove('hidden'); el.classList.add('flex', 'flex-row');
             }
         }
 
@@ -9928,7 +9946,7 @@
                 badge.textContent = count || '';
                 badge.classList.toggle('hidden', !count);
             });
-            [document.getElementById('acViewAttachCountBadge'), document.getElementById('acEditAttachCountBadge')].forEach(badge => {
+            [document.getElementById('acViewAttachCountBadge'), document.getElementById('acEditAttachCountBadge'), document.getElementById('acInlineAttachCountBadge')].forEach(badge => {
                 if (!badge) return;
                 badge.textContent = count || '';
                 badge.classList.toggle('hidden', !count);
@@ -9969,9 +9987,9 @@
         }
 
         // رفع ملف ثنائي (صورة/فيديو/PDF) إلى Drive عبر multipart upload
-        async function driveUploadBinaryFile(file, folderId) {
+        async function driveUploadBinaryFile(file, folderId, onProgress) {
             if (!isCloudDriveReady()) throw new Error('بوابة Google Drive غير مفعّلة في الإعدادات');
-            return await window.MedBoxDrive.uploadFile(file, folderId, file.name);
+            return await window.MedBoxDrive.uploadFile(file, folderId, file.name, onProgress);
         }
 
         // منح صلاحية القراءة العامة (أي شخص يملك الرابط) عبر بوابة Cloudflare Worker
@@ -10281,6 +10299,103 @@
             acRenderAttachList();
             acUpdateAllAttachBadges();
             acRenumberAllCitationsGlobal();
+            if (typeof acRenderInlineAttachments === 'function') acRenderInlineAttachments();
+        }
+
+        // ── مرفقات المقرر المضمنة (مع حلقة التقدم الدائرية بجانب كل ملف) ──
+        window._acInlineUploads = window._acInlineUploads || [];
+        function acRenderInlineAttachments() {
+            const listEl = document.getElementById('acInlineAttachList');
+            if (!listEl) return;
+            const atts = (acCourseDraft && Array.isArray(acCourseDraft.attachments)) ? acCourseDraft.attachments : [];
+            const uploading = window._acInlineUploads || [];
+            if (!atts.length && !uploading.length) {
+                listEl.innerHTML = '<p class="text-center text-xs text-gray-400 py-3">لا توجد مرفقات للمقرر بعد — اضغط "إرفاق ملفات" للإضافة</p>';
+                return;
+            }
+            const ringFn = (pct, state) => (window.MedBoxDrive && window.MedBoxDrive._ringSvg) ? window.MedBoxDrive._ringSvg(pct, state) : '';
+            const upHtml = uploading.map(u => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                        <i class="ph ph-file-arrow-up text-sm"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(u.name || '')}</p>
+                        <p class="text-[10px] ${u.state === 'error' ? 'text-red-500' : (u.state === 'done' ? 'text-green-600' : 'text-gray-400')}">${u.state === 'error' ? (escapeHtml(u.err || 'فشل الرفع')) : (u.state === 'done' ? 'تم الرفع بنجاح' : (Math.round(u.pct || 0) + '%'))}</p>
+                    </div>
+                    <div class="shrink-0 flex items-center" title="${u.state === 'done' ? 'مكتمل' : (u.state === 'error' ? 'خطأ' : 'جاري الرفع')}">${ringFn(u.pct || 0, u.state || 'uploading')}</div>
+                </div>`).join('');
+
+            const savedHtml = atts.map((a, i) => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 overflow-hidden">
+                        ${a.kind === 'image' ? `<img src="${a.viewUrl || ''}" class="w-full h-full object-cover" onerror="if(window.MedBoxDrive&&'${a.driveFileId||''}')window.MedBoxDrive.loadImgFallback(this,'${a.driveFileId||''}')">` : `<i class="ph ${acAttachmentIcon(a.kind)} text-sm"></i>`}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(a.name || '')}</p>
+                        <p class="text-[10px] text-gray-400">مرجع [${i + 1}]</p>
+                    </div>
+                    <div class="shrink-0 flex items-center" title="مكتمل">${ringFn(100, 'done')}</div>
+                    <button type="button" onclick="acOpenSingleAttachmentViewer('${a.id}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 shrink-0" title="معاينة">
+                        <i class="ph ph-eye text-xs"></i>
+                    </button>
+                    <button type="button" onclick="acRemoveAttachment('${a.id}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="حذف المرفق">
+                        <i class="ph ph-trash text-xs"></i>
+                    </button>
+                </div>`).join('');
+
+            listEl.innerHTML = upHtml + savedHtml;
+        }
+
+        async function acHandleInlineAttachFiles(event) {
+            const files = Array.from(event.target.files || []);
+            event.target.value = '';
+            if (!files.length) return;
+            if (!acCourseDraft) return;
+            if (!isCloudDriveReady()) {
+                showToast?.('⚠️ يرجى تفعيل بوابة Google Drive من الإعدادات أولاً', 'error');
+                return;
+            }
+            const MAX_SIZE = 50 * 1024 * 1024;
+            const folderId = await getOrCreateAttachFolder();
+            for (const file of files) {
+                if (file.size > MAX_SIZE) {
+                    showToast?.(`⚠️ الملف "${file.name}" أكبر من 50MB — تم تخطّيه`, 'warn');
+                    continue;
+                }
+                const tracker = { id: acUid(), name: file.name, pct: 0, state: 'uploading', err: '' };
+                window._acInlineUploads.push(tracker);
+                acRenderInlineAttachments();
+                try {
+                    const uploaded = await driveUploadBinaryFile(file, folderId, (pct) => {
+                        tracker.pct = pct;
+                        acRenderInlineAttachments();
+                    });
+                    await driveMakeFilePublic(uploaded.id);
+                    tracker.pct = 100;
+                    tracker.state = 'done';
+                    const kind = acAttachmentKind(uploaded.mimeType || file.type);
+                    if (!Array.isArray(acCourseDraft.attachments)) acCourseDraft.attachments = [];
+                    acCourseDraft.attachments.push({
+                        id: acUid(),
+                        name: uploaded.name || file.name,
+                        mimeType: uploaded.mimeType || file.type || '',
+                        kind,
+                        driveFileId: uploaded.id,
+                        viewUrl: driveFileViewUrl(uploaded.id),
+                        downloadUrl: driveFileDownloadUrl(uploaded.id),
+                        previewUrl: driveFilePreviewUrl(uploaded.id),
+                        addedAt: new Date().toISOString()
+                    });
+                    window._acInlineUploads = window._acInlineUploads.filter(x => x.id !== tracker.id);
+                    acUpdateAllAttachBadges();
+                    acRenderInlineAttachments();
+                } catch (err) {
+                    tracker.state = 'error';
+                    tracker.err = err.message || 'فشل الرفع';
+                    acRenderInlineAttachments();
+                }
+            }
         }
 
         // إدراج إحالة داخل النص بموضع المؤشر المحفوظ (أو نهاية النص إن لم يوجد)، ثم
@@ -10597,40 +10712,93 @@
             return false;
         }
 
+        window._acSidebarExpanded = window._acSidebarExpanded || new Set();
+        function acToggleSidebarNode(key) {
+            if (window._acSidebarExpanded.has(key)) window._acSidebarExpanded.delete(key);
+            else window._acSidebarExpanded.add(key);
+            acRenderSidebarList();
+        }
         function acRenderSidebarList() {
             const tree = document.getElementById('sidebarAcademicCoursesTree');
             if (!tree) return;
-            // لا تُعرض إلا المقررات التي يحق للمستخدم الحالي الاطلاع عليها
-            // (الأدمن: الجميع، المدرب: مقررات برامجه، المتدرب: مقررات برنامجه
-            // المسجَّل به فقط، الضيف: لا شيء)
             const visibleCourses = acCoursesCache.filter(acCanViewCourse);
             if (!visibleCourses.length) {
                 tree.innerHTML = '<p class="text-center text-xs text-gray-400 py-8">لا توجد مقررات متاحة لك حالياً</p>';
                 return;
             }
-            tree.innerHTML = visibleCourses.map(c => {
-                const progTitle = (programsData[c.programKey] && programsData[c.programKey].title) || '';
-                const canManage = acCanManageCourse(c);
+            // شجرة 3 مستويات: اسم البرنامج ← اسم المقرر ← السنة والفصل
+            const byProg = {};
+            visibleCourses.forEach(c => {
+                const pName = ((programsData[c.programKey] && programsData[c.programKey].title) || c.programKey || 'بدون برنامج').trim();
+                const cName = (c.courseName || 'مقرر بدون اسم').trim();
+                if (!byProg[pName]) byProg[pName] = {};
+                if (!byProg[pName][cName]) byProg[pName][cName] = [];
+                byProg[pName][cName].push(c);
+            });
+            const progNames = Object.keys(byProg).sort((a, b) => a.localeCompare(b, 'ar'));
+            tree.innerHTML = progNames.map(pName => {
+                const pKey = 'p:' + pName;
+                const pOpen = window._acSidebarExpanded.has(pKey);
+                const courseNames = Object.keys(byProg[pName]).sort((a, b) => a.localeCompare(b, 'ar'));
+                const pCount = courseNames.reduce((s, cn) => s + byProg[pName][cn].length, 0);
+                const coursesHTML = courseNames.map(cName => {
+                    const cKey = pKey + '|c:' + cName;
+                    const cOpen = window._acSidebarExpanded.has(cKey);
+                    const leaves = byProg[pName][cName];
+                    const leavesHTML = leaves.map(c => {
+                        const canManage = acCanManageCourse(c);
+                        const termLabel = [c.year ? ('السنة ' + c.year) : '', c.semester || ''].filter(Boolean).join(' · ') || 'تفاصيل المقرر';
+                        const isActive = acViewingCourseId === c.id;
+                        return `
+                        <div class="glass-element rounded-lg px-2.5 py-2 cursor-pointer transition-all flex items-center justify-between gap-1.5 ${isActive ? 'border-primary/60 bg-primary/5' : 'hover:border-primary/40'}" onclick="acOpenExistingCourse('${c.id}')">
+                            <span class="flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-gray-700">
+                                <i class="ph ph-calendar-blank text-primary/70 shrink-0"></i>
+                                <span class="truncate">${escapeHtml(termLabel)}</span>
+                            </span>
+                            <div class="flex items-center gap-0.5 shrink-0">
+                                <button onclick="event.stopPropagation(); acPrintCourse('${c.id}')" class="w-6 h-6 glass-icon-btn rounded-md flex items-center justify-center text-primary hover:bg-primary/10" title="طباعة">
+                                    <i class="ph ph-printer text-[11px]"></i>
+                                </button>
+                                ${canManage ? `
+                                <button onclick="event.stopPropagation(); acEditExistingCourse('${c.id}')" class="w-6 h-6 glass-icon-btn rounded-md flex items-center justify-center text-primary hover:bg-primary/10" title="تعديل">
+                                    <i class="ph ph-pencil-simple text-[11px]"></i>
+                                </button>
+                                <button onclick="event.stopPropagation(); acDeleteCourse('${c.id}')" class="w-6 h-6 glass-icon-btn rounded-md flex items-center justify-center text-red-500 hover:bg-red-50" title="حذف">
+                                    <i class="ph ph-trash text-[11px]"></i>
+                                </button>` : ''}
+                            </div>
+                        </div>`;
+                    }).join('');
+                    return `
+                    <div class="mb-1">
+                        <button type="button" onclick="acToggleSidebarNode('${cKey.replace(/'/g, "\'")}')"
+                            class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-primary/5 transition-colors">
+                            <span class="flex items-center gap-1.5 min-w-0">
+                                <i class="ph ph-book-open text-primary/70 shrink-0"></i>
+                                <span class="truncate">${escapeHtml(cName)}</span>
+                            </span>
+                            <span class="flex items-center gap-1 shrink-0">
+                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${leaves.length}</span>
+                                <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${cOpen ? '180' : '0'}deg)"></i>
+                            </span>
+                        </button>
+                        ${cOpen ? `<div class="pr-3 pl-0.5 space-y-1 mt-1 mb-1">${leavesHTML}</div>` : ''}
+                    </div>`;
+                }).join('');
                 return `
-                <div class="glass-element rounded-xl p-3 cursor-pointer hover:border-primary/40 transition-all" onclick="acOpenExistingCourse('${c.id}')">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="text-sm font-semibold text-gray-800 truncate">${escapeHtml(c.courseName || '')}</p>
-                            <p class="text-[11px] text-gray-400 truncate">${escapeHtml(progTitle)}${c.semester ? ' · ' + escapeHtml(c.semester) : ''}</p>
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0 mr-1">
-                            <button onclick="event.stopPropagation(); acPrintCourse('${c.id}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-primary hover:bg-primary/10" title="طباعة">
-                                <i class="ph ph-printer text-xs"></i>
-                            </button>
-                            ${canManage ? `
-                            <button onclick="event.stopPropagation(); acEditExistingCourse('${c.id}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-primary hover:bg-primary/10" title="تعديل">
-                                <i class="ph ph-pencil-simple text-xs"></i>
-                            </button>
-                            <button onclick="event.stopPropagation(); acDeleteCourse('${c.id}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 hover:border-red-300" title="حذف">
-                                <i class="ph ph-trash text-xs"></i>
-                            </button>` : ''}
-                        </div>
-                    </div>
+                <div class="mb-1.5">
+                    <button type="button" onclick="acToggleSidebarNode('${pKey.replace(/'/g, "\'")}')"
+                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-primary/5 transition-colors">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <i class="ph ph-folder text-primary shrink-0"></i>
+                            <span class="truncate">${escapeHtml(pName)}</span>
+                        </span>
+                        <span class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${pCount}</span>
+                            <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${pOpen ? '180' : '0'}deg)"></i>
+                        </span>
+                    </button>
+                    ${pOpen ? `<div class="pr-3 pl-1 space-y-1 mt-1 mb-1">${coursesHTML}</div>` : ''}
                 </div>`;
             }).join('');
         }
@@ -12207,13 +12375,49 @@
             }
         }
 
-        // ── مستندات المرجع: إضافة / إزالة / معاينة (قبل الرفع) ──
-        function rlHandleDocFiles(event) {
+        // ── مستندات المرجع: رفع فوري مضمّن مع حلقة تقدم دائرية بجانب كل ملف ──
+        window._rlDocUploads = window._rlDocUploads || [];
+        async function rlHandleDocFiles(event) {
             const files = Array.from(event.target.files || []);
             event.target.value = '';
             if (!files.length) return;
-            rlPendingDocFiles.push(...files);
-            rlRenderDocFilesPreview();
+            if (!rlEntryDraft) rlEntryDraft = { files: [] };
+            if (!Array.isArray(rlEntryDraft.files)) rlEntryDraft.files = [];
+
+            if (!isCloudDriveReady()) {
+                rlPendingDocFiles.push(...files);
+                rlRenderDocFilesPreview();
+                return;
+            }
+            const folderId = await getOrCreateAttachFolder();
+            for (const file of files) {
+                const tracker = { id: acUid(), name: file.name, pct: 0, state: 'uploading', err: '' };
+                window._rlDocUploads.push(tracker);
+                rlRenderDocFilesPreview();
+                try {
+                    const uploaded = await driveUploadBinaryFile(file, folderId, (pct) => {
+                        tracker.pct = pct;
+                        rlRenderDocFilesPreview();
+                    });
+                    await driveMakeFilePublic(uploaded.id);
+                    const mimeType = uploaded.mimeType || file.type || '';
+                    rlEntryDraft.files.push({
+                        id: acUid(),
+                        name: uploaded.name || file.name,
+                        mimeType,
+                        driveFileId: uploaded.id,
+                        viewUrl: driveFileViewUrl(uploaded.id),
+                        downloadUrl: driveFileDownloadUrl(uploaded.id),
+                        previewUrl: driveFilePreviewUrl(uploaded.id)
+                    });
+                    window._rlDocUploads = window._rlDocUploads.filter(x => x.id !== tracker.id);
+                    rlRenderDocFilesPreview();
+                } catch (err) {
+                    tracker.state = 'error';
+                    tracker.err = err.message || 'فشل الرفع';
+                    rlRenderDocFilesPreview();
+                }
+            }
         }
 
         function rlRemovePendingDocFile(idx) {
@@ -12230,21 +12434,30 @@
         function rlRenderDocFilesPreview() {
             const wrap = document.getElementById('rlFilesPreview');
             if (!wrap) return;
-            const savedFiles   = (rlEntryDraft && rlEntryDraft.files) || [];
+            const ringFn = (pct, state) => (window.MedBoxDrive && window.MedBoxDrive._ringSvg) ? window.MedBoxDrive._ringSvg(pct, state) : '';
+            const savedFiles = (rlEntryDraft && rlEntryDraft.files) || [];
+            const uploadingChips = (window._rlDocUploads || []).map(u => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                    <i class="ph ph-file-arrow-up text-primary"></i>
+                    <span class="max-w-[160px] truncate">${escapeHtml(u.name)}</span>
+                    ${ringFn(u.pct || 0, u.state || 'uploading')}
+                    ${u.state === 'error' ? `<span class="text-[10px] text-red-500">${escapeHtml(u.err || 'خطأ')}</span>` : ''}
+                </div>`).join('');
             const pendingChips = rlPendingDocFiles.map((f, idx) => `
-                <div class="glass-panel rounded-lg px-3 py-2 flex items-center gap-2 text-xs">
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
                     <i class="ph ph-file-arrow-up text-primary"></i>
                     <span class="max-w-[140px] truncate">${escapeHtml(f.name)}</span>
                     <span class="text-[10px] text-amber-500">بانتظار الرفع</span>
-                    <button onclick="rlRemovePendingDocFile(${idx})" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
+                    <button type="button" onclick="rlRemovePendingDocFile(${idx})" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
                 </div>`).join('');
             const savedChips = savedFiles.map(f => `
-                <div class="glass-panel rounded-lg px-3 py-2 flex items-center gap-2 text-xs">
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
                     <i class="ph ${acAttachmentIcon(acAttachmentKind(f.mimeType))} text-primary"></i>
-                    <span class="max-w-[140px] truncate">${escapeHtml(f.name)}</span>
-                    <button onclick="rlRemoveSavedDocFile('${rlJsAttr(f.id)}')" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
+                    <span class="max-w-[160px] truncate">${escapeHtml(f.name)}</span>
+                    ${ringFn(100, 'done')}
+                    <button type="button" onclick="rlRemoveSavedDocFile('${rlJsAttr(f.id)}')" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
                 </div>`).join('');
-            const html = savedChips + pendingChips;
+            const html = uploadingChips + savedChips + pendingChips;
             wrap.innerHTML = html;
             wrap.classList.toggle('hidden', !html);
         }
@@ -12402,6 +12615,11 @@
             rlRenderSidebarTree();
         }
 
+        function rlSetSidebarSort(val) {
+            rlSidebarState.sortBy = val || 'category';
+            rlRenderSidebarTree();
+        }
+
         function rlRenderSidebarTree() {
             const container = document.getElementById('sidebarRefLibTree');
             if (!container) return;
@@ -12415,50 +12633,85 @@
                 return;
             }
 
+            const sortBy = rlSidebarState.sortBy || 'category';
+            const sortBar = `
+                <div class="mb-2 px-1">
+                    <select onchange="rlSetSidebarSort(this.value)" class="glass-panel w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-gray-700 outline-none">
+                        <option value="category" ${sortBy === 'category' ? 'selected' : ''}>ترتيب: حسب التخصص (شجرة)</option>
+                        <option value="title" ${sortBy === 'title' ? 'selected' : ''}>ترتيب: حسب اسم المرجع (أبجدياً)</option>
+                        <option value="year" ${sortBy === 'year' ? 'selected' : ''}>ترتيب: حسب سنة الإصدار</option>
+                    </select>
+                </div>`;
+
+            if (sortBy === 'title') {
+                const sorted = [...rlEntriesCache].sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ar'));
+                container.innerHTML = sortBar + `<div class="space-y-1">` + sorted.map(e => `
+                    <button type="button" onclick="rlOpenEntryView('${rlJsAttr(e.id)}'); if(window.innerWidth<768)closeSidebar();"
+                        class="w-full text-right glass-element rounded-lg px-3 py-2 hover:border-primary/50 transition-colors">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="ph ph-book-open-text text-primary/70 shrink-0 text-sm"></i>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold text-gray-800 truncate">${escapeHtml(e.title || '—')}</p>
+                                <p class="text-[10px] text-gray-400 truncate">${escapeHtml(e.category || 'بدون تخصص')} · ${escapeHtml(e.year || '—')}</p>
+                            </div>
+                        </div>
+                    </button>`).join('') + `</div>`;
+                return;
+            }
+
+            if (sortBy === 'year') {
+                const sorted = [...rlEntriesCache].sort((a, b) => {
+                    const yCmp = String(b.year || '').localeCompare(String(a.year || ''), 'ar');
+                    if (yCmp !== 0) return yCmp;
+                    return (a.title || '').localeCompare(b.title || '', 'ar');
+                });
+                container.innerHTML = sortBar + `<div class="space-y-1">` + sorted.map(e => `
+                    <button type="button" onclick="rlOpenEntryView('${rlJsAttr(e.id)}'); if(window.innerWidth<768)closeSidebar();"
+                        class="w-full text-right glass-element rounded-lg px-3 py-2 hover:border-primary/50 transition-colors">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="ph ph-calendar-blank text-primary/70 shrink-0 text-sm"></i>
+                            <p class="text-xs font-semibold text-gray-800 truncate">${escapeHtml(e.year || '—')} — ${escapeHtml(e.category || 'بدون تخصص')} — ${escapeHtml(e.title || '—')}</p>
+                        </div>
+                    </button>`).join('') + `</div>`;
+                return;
+            }
+
+            // الوضع الافتراضي: شجرة (التخصص ← اسم المرجع)
             const byCategory = {};
             rlEntriesCache.forEach(e => {
                 const cat = (e.category || 'بدون تخصص').trim() || 'بدون تخصص';
-                if (!byCategory[cat]) byCategory[cat] = {};
-                const y = (e.year || 'سنة غير محددة').trim() || 'سنة غير محددة';
-                if (!byCategory[cat][y]) byCategory[cat][y] = [];
-                byCategory[cat][y].push(e);
+                if (!byCategory[cat]) byCategory[cat] = [];
+                byCategory[cat].push(e);
             });
             const categories = Object.keys(byCategory).sort((a, b) => a.localeCompare(b, 'ar'));
 
-            container.innerHTML = categories.map(cat => {
+            container.innerHTML = sortBar + categories.map(cat => {
                 const catKey  = `c:${cat}`;
                 const catOpen = rlSidebarState.expandedNodes.has(catKey);
-                const years   = Object.keys(byCategory[cat]).sort((a, b) => b.localeCompare(a, 'ar'));
-                const catCount = Object.values(byCategory[cat]).reduce((s, arr) => s + arr.length, 0);
+                const list    = byCategory[cat].slice().sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ar'));
 
-                const yearsHTML = years.map(y => {
-                    const yKey = `${catKey}|y:${y}`;
-                    const isActive = rlActiveCategory === cat && rlActiveYear === y;
-                    return `
-                        <button onclick="rlShowYearCards('${rlJsAttr(cat)}','${rlJsAttr(y)}'); closeSidebar();"
-                            class="w-full text-right flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:bg-primary/5'}">
-                            <span class="flex items-center gap-2 min-w-0">
-                                <i class="ph ph-calendar-blank text-primary/70 flex-shrink-0"></i>
-                                <span class="truncate">${escapeHtml(y)}</span>
-                            </span>
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 flex-shrink-0">${byCategory[cat][y].length}</span>
-                        </button>`;
-                }).join('');
+                const refsHTML = list.map(e => `
+                    <button type="button" onclick="rlOpenEntryView('${rlJsAttr(e.id)}'); if(window.innerWidth<768)closeSidebar();"
+                        class="w-full text-right flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-primary/5 transition-colors">
+                        <i class="ph ph-book-open-text text-primary/70 flex-shrink-0"></i>
+                        <span class="truncate flex-1">${escapeHtml(e.title || '—')}</span>
+                        ${e.year ? `<span class="text-[9px] text-gray-400 flex-shrink-0">${escapeHtml(e.year)}</span>` : ''}
+                    </button>`).join('');
 
                 return `
                 <div class="mb-1">
-                    <button onclick="rlToggleSidebarNode('${rlJsAttr(catKey)}')"
+                    <button type="button" onclick="rlToggleSidebarNode('${rlJsAttr(catKey)}')"
                         class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gray-700 hover:bg-primary/5 transition-colors">
                         <span class="flex items-center gap-2 min-w-0">
                             <i class="ph ph-folder text-primary/70 flex-shrink-0"></i>
                             <span class="truncate">${escapeHtml(cat)}</span>
                         </span>
                         <span class="flex items-center gap-1.5 flex-shrink-0">
-                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${catCount}</span>
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${list.length}</span>
                             <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${catOpen ? '180' : '0'}deg)"></i>
                         </span>
                     </button>
-                    ${catOpen ? `<div class="pr-3 pl-1 space-y-1 mb-1">${yearsHTML}</div>` : ''}
+                    ${catOpen ? `<div class="pr-3 pl-1 space-y-0.5 mb-1">${refsHTML}</div>` : ''}
                 </div>`;
             }).join('');
         }
@@ -12497,8 +12750,8 @@
 
             grid.innerHTML = entries.map(e => `
                 <div class="glass-element rounded-2xl p-4 cursor-pointer hover:border-primary/50 hover:-translate-y-1 transition-all flex gap-3" onclick="rlOpenEntryView('${rlJsAttr(e.id)}')">
-                    ${e.coverImage && e.coverImage.previewUrl ? `
-                    <img src="${e.coverImage.previewUrl}" alt="" class="w-14 h-20 rounded-lg object-cover flex-shrink-0 border border-white/40">` : `
+                    ${e.coverImage && (e.coverImage.previewUrl || e.coverImage.driveFileId) ? `
+                    <img src="${e.coverImage.previewUrl || ''}" data-drive-id="${e.coverImage.driveFileId || ''}" alt="" class="w-14 h-20 rounded-lg object-cover flex-shrink-0 border border-white/40 bg-primary/5" onerror="if(window.MedBoxDrive&&this.dataset.driveId){window.MedBoxDrive.loadImgFallback(this,this.dataset.driveId);}else{this.style.display='none';}">` : `
                     <div class="w-14 h-20 rounded-lg flex items-center justify-center bg-primary/10 text-primary text-xl flex-shrink-0"><i class="ph ph-book-open-text"></i></div>`}
                     <div class="min-w-0 flex-1">
                         <h4 class="font-bold text-sm text-gray-800 mb-1 leading-snug">${escapeHtml(e.title || '—')}</h4>
@@ -12522,7 +12775,7 @@
             const actions = document.getElementById('rlHeaderActions');
             if (actions) {
                 if (rlCanManageEntry()) {
-                    actions.classList.remove('hidden');
+                    actions.classList.remove('hidden'); actions.classList.add('flex', 'flex-row');
                     actions.innerHTML = `
                         <button onclick="rlOpenEditEntryDesigner('${rlJsAttr(e.id)}')" class="glass-icon-btn px-3 h-8 rounded-lg flex items-center gap-1.5 text-primary text-xs font-semibold"><i class="ph ph-pencil-simple"></i> تعديل</button>
                         <button onclick="rlDeleteEntry('${rlJsAttr(e.id)}')" class="glass-icon-btn px-3 h-8 rounded-lg flex items-center gap-1.5 text-red-500 text-xs font-semibold"><i class="ph ph-trash"></i> حذف</button>`;
@@ -12534,8 +12787,19 @@
 
             const coverWrap = document.getElementById('rlViewCoverWrap');
             const coverImg  = document.getElementById('rlViewCoverImg');
-            if (e.coverImage && e.coverImage.previewUrl) {
-                coverImg.src = e.coverImage.previewUrl;
+            if (e.coverImage && (e.coverImage.previewUrl || e.coverImage.driveFileId)) {
+                coverImg.dataset.mbxFallbackTried = '';
+                coverImg.onerror = function() {
+                    if (window.MedBoxDrive && e.coverImage.driveFileId) {
+                        window.MedBoxDrive.loadImgFallback(this, e.coverImage.driveFileId);
+                    } else {
+                        coverWrap.classList.add('hidden');
+                    }
+                };
+                coverImg.src = e.coverImage.previewUrl || '';
+                if (!e.coverImage.previewUrl && e.coverImage.driveFileId && window.MedBoxDrive) {
+                    window.MedBoxDrive.loadImgFallback(coverImg, e.coverImage.driveFileId);
+                }
                 coverWrap.classList.remove('hidden');
             } else {
                 coverWrap.classList.add('hidden');
@@ -13210,7 +13474,7 @@
             const el = document.getElementById('nsHeaderActions');
             if (el) {
                 el.innerHTML = btns.map(b => acHeaderBtnDesktop(...b)).join('');
-                el.classList.remove('hidden'); el.classList.add('flex');
+                el.classList.remove('hidden'); el.classList.add('flex', 'flex-row');
             }
         }
         // إجراءات هيدر وضعية "عرض" (متدرب مسجَّل / مدرب أو مدير يتصفح فقط دون تعديل): حذف (إن كانت له صلاحية) وتعديل
@@ -13224,7 +13488,7 @@
             if (el) {
                 if (!btns.length) { el.classList.add('hidden'); el.classList.remove('flex'); return; }
                 el.innerHTML = btns.map(b => acHeaderBtnDesktop(...b)).join('');
-                el.classList.remove('hidden'); el.classList.add('flex');
+                el.classList.remove('hidden'); el.classList.add('flex', 'flex-row');
             }
         }
 
@@ -45824,34 +46088,35 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
       if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
       return data.files || [];
     },
-    _showUploadHud(fileName, pct, loaded, total, state, errMsg) {
-      let hud = document.getElementById('mbxUploadHud');
-      if (!hud) {
-        hud = document.createElement('div');
-        hud.id = 'mbxUploadHud';
-        hud.setAttribute('dir', 'rtl');
-        hud.style.cssText = 'position:fixed;bottom:20px;left:20px;z-index:99999;width:310px;max-width:calc(100vw - 32px);background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,0.18);padding:12px 14px;font-family:inherit;transition:opacity .25s;';
-        document.body.appendChild(hud);
-      }
-      const safeName = String(fileName || 'ملف').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
-      const color = state === 'error' ? '#dc2626' : (state === 'done' ? '#16a34a' : '#0790AC');
-      const title = state === 'error' ? 'فشل الرفع' : (state === 'done' ? 'تم الرفع بنجاح!' : 'جاري الرفع إلى Google Drive...');
-      const sizeTxt = (total > 0) ? (fmtBytes(loaded) + ' / ' + fmtBytes(total)) : '';
-      hud.style.opacity = '1';
-      hud.innerHTML =
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">'
-        + '<strong style="font-size:12px;color:' + color + '">' + title + '</strong>'
-        + '<span style="font-size:12px;font-weight:700;color:' + color + '">' + Math.min(100, Math.max(0, Math.round(pct || 0))) + '%</span>'
-        + '</div>'
-        + '<div style="font-size:11px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px">' + safeName + '</div>'
-        + '<div style="width:100%;height:7px;background:#e2e8f0;border-radius:99px;overflow:hidden">'
-        + '<div style="height:100%;width:' + Math.min(100, Math.max(0, Math.round(pct || 0))) + '%;background:' + color + ';transition:width .15s linear"></div>'
-        + '</div>'
-        + (sizeTxt ? '<div style="font-size:10px;color:#64748b;margin-top:4px;text-align:left" dir="ltr">' + sizeTxt + '</div>' : '')
-        + (errMsg ? '<div style="font-size:10.5px;color:#b91c1c;margin-top:5px">' + String(errMsg).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])) + '</div>' : '');
-      if (state === 'done' || state === 'error') {
-        clearTimeout(hud._hideTimer);
-        hud._hideTimer = setTimeout(() => { if (hud) { hud.style.opacity = '0'; setTimeout(() => hud?.remove(), 300); } }, state === 'done' ? 3000 : 5000);
+    _showUploadHud() {
+      // تم استبدال الإشعار الخارجي بحلقة تقدم دائرية صغيرة بجانب كل ملف
+    },
+    _ringSvg(pct, state) {
+      const p = Math.min(100, Math.max(0, Math.round(pct || 0)));
+      const r = 8, c = 2 * Math.PI * r;
+      const offset = c - (p / 100) * c;
+      const stroke = state === 'error' ? '#dc2626' : (state === 'done' ? '#16a34a' : '#0790AC');
+      const check = state === 'done'
+        ? '<path d="M6.8 10.2l2.1 2.1 4.4-4.6" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        : (state === 'error'
+          ? '<path d="M7.5 7.5l5 5M12.5 7.5l-5 5" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round"/>'
+          : '<text x="10" y="12.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="' + stroke + '">' + p + '</text>');
+      return '<svg width="22" height="22" viewBox="0 0 20 20" style="flex-shrink:0">'
+        + '<circle cx="10" cy="10" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="2.2"/>'
+        + '<circle cx="10" cy="10" r="' + r + '" fill="none" stroke="' + stroke + '" stroke-width="2.2" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '" stroke-linecap="round" transform="rotate(-90 10 10)" style="transition:stroke-dashoffset .15s linear,stroke .2s"/>'
+        + check + '</svg>';
+    },
+    async loadImgFallback(imgEl, fileId) {
+      if (!imgEl || !fileId || imgEl.dataset.mbxFallbackTried === '1') return;
+      imgEl.dataset.mbxFallbackTried = '1';
+      try {
+        const res = await callWorker('/file/' + encodeURIComponent(fileId), { method: 'GET' });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        imgEl.src = URL.createObjectURL(blob);
+        imgEl.style.display = '';
+      } catch (e) {
+        console.warn('loadImgFallback failed:', e && e.message);
       }
     },
     async uploadFile(file, folderId, customName, onProgress) {
