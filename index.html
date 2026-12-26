@@ -2995,7 +2995,7 @@
                         <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2">
                             <i class="ph ph-paperclip text-primary"></i> المرفقات
                         </h3>
-                        <div id="spAttachmentsPreview" class="hidden flex flex-wrap gap-3 mb-3"></div>
+                        <div id="spAttachmentsPreview" class="hidden space-y-2 mb-3"></div>
                         <div class="flex gap-2 flex-wrap">
                             <label class="cursor-pointer glass-icon-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50">
                                 <i class="ph ph-file-pdf text-sm"></i> إرفاق PDF
@@ -3137,7 +3137,7 @@
                         </h3>
                         <div class="mb-4">
                             <div class="flex items-center justify-between gap-3 mb-2">
-                                <p class="text-xs font-semibold text-gray-600">صورة غلاف المرجع</p>
+                                <p class="text-xs font-semibold text-gray-600 flex items-center gap-2">صورة غلاف المرجع <span id="rlCoverUploadRing" class="inline-flex items-center"></span></p>
                                 <label class="cursor-pointer glass-icon-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:border-primary/50 shrink-0">
                                     <i class="ph ph-image text-sm"></i> إرفاق
                                     <input type="file" accept="image/*" class="hidden" onchange="rlHandleCoverFile(event)">
@@ -3161,7 +3161,7 @@
                                     <input type="file" multiple class="hidden" onchange="rlHandleDocFiles(event)">
                                 </label>
                             </div>
-                            <div id="rlFilesPreview" class="hidden flex flex-wrap gap-3 mb-3"></div>
+                            <div id="rlFilesPreview" class="hidden space-y-2 mb-3"></div>
                         </div>
                     </div>
 
@@ -11740,18 +11740,56 @@
                 }, 1000);
             };
         }
+        window._spInlineUploads = window._spInlineUploads || [];
+        async function spUploadFileImmediately(file, kindHint) {
+            if (!spEntryDraft) spEntryDraft = { images: [], pdfs: [], chapters: [] };
+            if (!Array.isArray(spEntryDraft.images)) spEntryDraft.images = [];
+            if (!Array.isArray(spEntryDraft.pdfs)) spEntryDraft.pdfs = [];
+            const isImg = kindHint === 'image' || (file.type && file.type.startsWith('image/'));
+            if (typeof isCloudDriveReady !== 'function' || !isCloudDriveReady()) {
+                if (isImg) {
+                    const dataUrl = await spReadFileAsDataURL(file);
+                    spPendingImages.push({ file, dataUrl, name: file.name });
+                } else {
+                    spPendingPdfs.push({ file, name: file.name, isVideo: (file.type || '').startsWith('video/') });
+                }
+                spRenderAttachmentsPreview();
+                return;
+            }
+            const tracker = { id: 'spu_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: file.name, pct: 0, state: 'uploading', err: '', isImg };
+            window._spInlineUploads.push(tracker);
+            spRenderAttachmentsPreview();
+            try {
+                const folderId = await getOrCreateAttachFolder();
+                const uploaded = await driveUploadBinaryFile(file, folderId, (pct) => {
+                    tracker.pct = pct;
+                    spRenderAttachmentsPreview();
+                });
+                await driveMakeFilePublic(uploaded.id);
+                const item = {
+                    name: uploaded.name || file.name,
+                    url: isImg ? driveFileViewUrl(uploaded.id) : driveFilePreviewUrl(uploaded.id),
+                    downloadUrl: driveFileDownloadUrl(uploaded.id),
+                    driveFileId: uploaded.id,
+                    mimeType: uploaded.mimeType || file.type || ''
+                };
+                if (isImg) spEntryDraft.images.push(item);
+                else spEntryDraft.pdfs.push(item);
+                window._spInlineUploads = window._spInlineUploads.filter(x => x.id !== tracker.id);
+                spRenderAttachmentsPreview();
+            } catch (err) {
+                tracker.state = 'error';
+                tracker.err = err.message || 'فشل الرفع';
+                spRenderAttachmentsPreview();
+            }
+        }
+
         async function spHandleCameraFallbackFile(event) {
             const files = Array.from(event.target.files || []);
             event.target.value = '';
             for (const file of files) {
-                if (file.type && file.type.startsWith('image/')) {
-                    const dataUrl = await spReadFileAsDataURL(file);
-                    spPendingImages.push({ file, dataUrl, name: file.name });
-                } else {
-                    spPendingPdfs.push({ file, name: file.name, isVideo: true });
-                }
+                await spUploadFileImmediately(file, (file.type && file.type.startsWith('image/')) ? 'image' : 'pdf');
             }
-            spRenderAttachmentsPreview();
         }
 
         async function spHandleImageFiles(event) {
@@ -11759,21 +11797,16 @@
             event.target.value = '';
             if (!files.length) return;
             for (const file of files) {
-                try {
-                    const dataUrl = await spReadFileAsDataURL(file);
-                    spPendingImages.push({ file, dataUrl, name: file.name });
-                } catch (err) {
-                    console.error('spHandleImageFiles error:', err);
-                }
+                await spUploadFileImmediately(file, 'image');
             }
-            spRenderAttachmentsPreview();
         }
         async function spHandlePdfFiles(event) {
             const files = Array.from(event.target.files || []);
             event.target.value = '';
             if (!files.length) return;
-            files.forEach(file => spPendingPdfs.push({ file, name: file.name }));
-            spRenderAttachmentsPreview();
+            for (const file of files) {
+                await spUploadFileImmediately(file, 'pdf');
+            }
         }
         function spRemovePendingImage(index) {
             spPendingImages.splice(index, 1);
@@ -11783,28 +11816,86 @@
             spPendingPdfs.splice(index, 1);
             spRenderAttachmentsPreview();
         }
+        function spRemoveUploadedImage(index) {
+            if (spEntryDraft && Array.isArray(spEntryDraft.images)) spEntryDraft.images.splice(index, 1);
+            spRenderAttachmentsPreview();
+        }
+        function spRemoveUploadedPdf(index) {
+            if (spEntryDraft && Array.isArray(spEntryDraft.pdfs)) spEntryDraft.pdfs.splice(index, 1);
+            spRenderAttachmentsPreview();
+        }
         function spRenderAttachmentsPreview() {
             const wrap = document.getElementById('spAttachmentsPreview');
             if (!wrap) return;
-            const hasAny = spPendingImages.length > 0 || spPendingPdfs.length > 0;
+            const ringFn = (pct, state) => (window.MedBoxDrive && window.MedBoxDrive._ringSvg) ? window.MedBoxDrive._ringSvg(pct, state) : '';
+            const savedImgs = (spEntryDraft && Array.isArray(spEntryDraft.images)) ? spEntryDraft.images : [];
+            const savedPdfs = (spEntryDraft && Array.isArray(spEntryDraft.pdfs)) ? spEntryDraft.pdfs : [];
+            const uploading = window._spInlineUploads || [];
+            const hasAny = uploading.length || savedImgs.length || savedPdfs.length || spPendingImages.length || spPendingPdfs.length;
             wrap.classList.toggle('hidden', !hasAny);
             if (!hasAny) { wrap.innerHTML = ''; return; }
-            const imagesHtml = spPendingImages.map((img, i) => `
-                <div class="relative w-20 h-20 rounded-xl overflow-hidden glass-panel">
-                    <img src="${img.dataUrl}" class="w-full h-full object-cover">
-                    <button onclick="spRemovePendingImage(${i})" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center text-[10px]" title="إزالة">
-                        <i class="ph ph-x"></i>
-                    </button>
+
+            const upHtml = uploading.map(u => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                        <i class="ph ${u.isImg ? 'ph-image' : 'ph-file-arrow-up'} text-sm"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(u.name || '')}</p>
+                        <p class="text-[10px] ${u.state === 'error' ? 'text-red-500' : 'text-gray-400'}">${u.state === 'error' ? escapeHtml(u.err || 'فشل الرفع') : (Math.round(u.pct || 0) + '%')}</p>
+                    </div>
+                    <div class="shrink-0 flex items-center">${ringFn(u.pct || 0, u.state || 'uploading')}</div>
                 </div>`).join('');
-            const pdfsHtml = spPendingPdfs.map((pdf, i) => `
-                <div class="relative w-28 h-20 rounded-xl overflow-hidden glass-panel flex flex-col items-center justify-center gap-1 px-1">
-                    <i class="ph ph-file-pdf text-2xl text-red-500"></i>
-                    <span class="text-[10px] text-gray-500 truncate w-full text-center">${escapeHtml(pdf.name)}</span>
-                    <button onclick="spRemovePendingPdf(${i})" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center text-[10px]" title="إزالة">
-                        <i class="ph ph-x"></i>
-                    </button>
+
+            const savedImgHtml = savedImgs.map((img, i) => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 overflow-hidden">
+                        <img src="${img.url || ''}" class="w-full h-full object-cover" onerror="if(window.MedBoxDrive&&'${img.driveFileId||''}')window.MedBoxDrive.loadImgFallback(this,'${img.driveFileId||''}')">
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(img.name || 'صورة')}</p>
+                        <p class="text-[10px] text-green-600">تم الرفع بنجاح</p>
+                    </div>
+                    <div class="shrink-0 flex items-center">${ringFn(100, 'done')}</div>
+                    ${img.url ? `<a href="${img.url}" target="_blank" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 shrink-0" title="معاينة"><i class="ph ph-eye text-xs"></i></a>` : ''}
+                    <button type="button" onclick="spRemoveUploadedImage(${i})" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="حذف"><i class="ph ph-trash text-xs"></i></button>
                 </div>`).join('');
-            wrap.innerHTML = imagesHtml + pdfsHtml;
+
+            const savedPdfHtml = savedPdfs.map((pdf, i) => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                        <i class="ph ${acAttachmentIcon(acAttachmentKind(pdf.mimeType || 'application/pdf'))} text-sm"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(pdf.name || 'ملف')}</p>
+                        <p class="text-[10px] text-green-600">تم الرفع بنجاح</p>
+                    </div>
+                    <div class="shrink-0 flex items-center">${ringFn(100, 'done')}</div>
+                    ${pdf.url ? `<a href="${pdf.url}" target="_blank" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 shrink-0" title="معاينة"><i class="ph ph-eye text-xs"></i></a>` : ''}
+                    <button type="button" onclick="spRemoveUploadedPdf(${i})" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="حذف"><i class="ph ph-trash text-xs"></i></button>
+                </div>`).join('');
+
+            const pendImgHtml = spPendingImages.map((img, i) => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 overflow-hidden shrink-0"><img src="${img.dataUrl}" class="w-full h-full object-cover"></div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(img.name)}</p>
+                        <p class="text-[10px] text-amber-500">بانتظار الرفع</p>
+                    </div>
+                    <button type="button" onclick="spRemovePendingImage(${i})" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="إزالة"><i class="ph ph-trash text-xs"></i></button>
+                </div>`).join('');
+
+            const pendPdfHtml = spPendingPdfs.map((pdf, i) => `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0"><i class="ph ph-file-pdf text-sm"></i></div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(pdf.name)}</p>
+                        <p class="text-[10px] text-amber-500">بانتظار الرفع</p>
+                    </div>
+                    <button type="button" onclick="spRemovePendingPdf(${i})" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="إزالة"><i class="ph ph-trash text-xs"></i></button>
+                </div>`).join('');
+
+            wrap.innerHTML = upHtml + savedImgHtml + savedPdfHtml + pendImgHtml + pendPdfHtml;
         }
 
         // رفع المرفقات المعلَّقة فعلياً إلى Firebase Storage (مع احتياط base64 عند تعذّر الرفع)
@@ -12044,8 +12135,8 @@
                 if (!db) throw new Error('لا يوجد اتصال بقاعدة البيانات');
                 const entryId = spEditingEntryId || db.collection('studentPediaEntries').doc().id;
                 const uploaded = await spUploadAttachments(entryId);
-                const existingImages = (spEditingEntryId && spEntryDraft.images) || [];
-                const existingPdfs   = (spEditingEntryId && spEntryDraft.pdfs) || [];
+                const existingImages = (spEntryDraft && Array.isArray(spEntryDraft.images) && spEntryDraft.images) || [];
+                const existingPdfs   = (spEntryDraft && Array.isArray(spEntryDraft.pdfs) && spEntryDraft.pdfs) || [];
 
                 const data = {
                     traineeId: spEntryDraft.traineeId || null,
@@ -12340,8 +12431,8 @@
             rlShowPlaceholder();
         }
 
-        // ── صورة الغلاف: اختيار / معاينة / إزالة ──
-        function rlHandleCoverFile(event) {
+        // ── صورة الغلاف: رفع فوري مضمّن مع حلقة تقدم دائرية ──
+        async function rlHandleCoverFile(event) {
             const file = event.target.files && event.target.files[0];
             event.target.value = '';
             if (!file) return;
@@ -12349,13 +12440,39 @@
                 showToast?.('⚠️ يرجى اختيار ملف صورة لغلاف المرجع', 'error');
                 return;
             }
+            if (!rlEntryDraft) rlEntryDraft = { files: [] };
             rlPendingCoverFile = file;
             rlRenderCoverPreview();
+
+            const ringEl = document.getElementById('rlCoverUploadRing');
+            const ringFn = (pct, state) => (window.MedBoxDrive && window.MedBoxDrive._ringSvg) ? window.MedBoxDrive._ringSvg(pct, state) : '';
+            if (typeof isCloudDriveReady === 'function' && isCloudDriveReady()) {
+                if (ringEl) ringEl.innerHTML = ringFn(0, 'uploading');
+                try {
+                    const folderId = await getOrCreateAttachFolder();
+                    const uploaded = await driveUploadBinaryFile(file, folderId, (pct) => {
+                        if (ringEl) ringEl.innerHTML = ringFn(pct, 'uploading');
+                    });
+                    await driveMakeFilePublic(uploaded.id);
+                    rlEntryDraft.coverImage = {
+                        name: uploaded.name || file.name,
+                        driveFileId: uploaded.id,
+                        previewUrl: driveFileViewUrl(uploaded.id)
+                    };
+                    rlPendingCoverFile = null;
+                    if (ringEl) ringEl.innerHTML = ringFn(100, 'done');
+                    rlRenderCoverPreview();
+                } catch (err) {
+                    if (ringEl) ringEl.innerHTML = ringFn(100, 'error');
+                }
+            }
         }
 
         function rlRemoveCoverImage() {
             rlPendingCoverFile = null;
             if (rlEntryDraft) rlEntryDraft.coverImage = null;
+            const ringEl = document.getElementById('rlCoverUploadRing');
+            if (ringEl) ringEl.innerHTML = '';
             rlRenderCoverPreview();
         }
 
@@ -12366,8 +12483,17 @@
             if (rlPendingCoverFile) {
                 img.src = URL.createObjectURL(rlPendingCoverFile);
                 wrap.classList.remove('hidden');
-            } else if (rlEntryDraft && rlEntryDraft.coverImage && rlEntryDraft.coverImage.previewUrl) {
-                img.src = rlEntryDraft.coverImage.previewUrl;
+            } else if (rlEntryDraft && rlEntryDraft.coverImage && (rlEntryDraft.coverImage.previewUrl || rlEntryDraft.coverImage.driveFileId)) {
+                img.dataset.mbxFallbackTried = '';
+                img.onerror = function() {
+                    if (window.MedBoxDrive && rlEntryDraft.coverImage.driveFileId) {
+                        window.MedBoxDrive.loadImgFallback(this, rlEntryDraft.coverImage.driveFileId);
+                    }
+                };
+                img.src = rlEntryDraft.coverImage.previewUrl || '';
+                if (!rlEntryDraft.coverImage.previewUrl && rlEntryDraft.coverImage.driveFileId && window.MedBoxDrive) {
+                    window.MedBoxDrive.loadImgFallback(img, rlEntryDraft.coverImage.driveFileId);
+                }
                 wrap.classList.remove('hidden');
             } else {
                 img.src = '';
@@ -12437,26 +12563,40 @@
             const ringFn = (pct, state) => (window.MedBoxDrive && window.MedBoxDrive._ringSvg) ? window.MedBoxDrive._ringSvg(pct, state) : '';
             const savedFiles = (rlEntryDraft && rlEntryDraft.files) || [];
             const uploadingChips = (window._rlDocUploads || []).map(u => `
-                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-                    <i class="ph ph-file-arrow-up text-primary"></i>
-                    <span class="max-w-[160px] truncate">${escapeHtml(u.name)}</span>
-                    ${ringFn(u.pct || 0, u.state || 'uploading')}
-                    ${u.state === 'error' ? `<span class="text-[10px] text-red-500">${escapeHtml(u.err || 'خطأ')}</span>` : ''}
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0"><i class="ph ph-file-arrow-up text-sm"></i></div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(u.name)}</p>
+                        <p class="text-[10px] ${u.state === 'error' ? 'text-red-500' : 'text-gray-400'}">${u.state === 'error' ? escapeHtml(u.err || 'فشل الرفع') : (Math.round(u.pct || 0) + '%')}</p>
+                    </div>
+                    <div class="shrink-0 flex items-center">${ringFn(u.pct || 0, u.state || 'uploading')}</div>
                 </div>`).join('');
             const pendingChips = rlPendingDocFiles.map((f, idx) => `
-                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-                    <i class="ph ph-file-arrow-up text-primary"></i>
-                    <span class="max-w-[140px] truncate">${escapeHtml(f.name)}</span>
-                    <span class="text-[10px] text-amber-500">بانتظار الرفع</span>
-                    <button type="button" onclick="rlRemovePendingDocFile(${idx})" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0"><i class="ph ph-file-arrow-up text-sm"></i></div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(f.name)}</p>
+                        <p class="text-[10px] text-amber-500">بانتظار الرفع</p>
+                    </div>
+                    <button type="button" onclick="rlRemovePendingDocFile(${idx})" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="حذف"><i class="ph ph-trash text-xs"></i></button>
                 </div>`).join('');
-            const savedChips = savedFiles.map(f => `
-                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-                    <i class="ph ${acAttachmentIcon(acAttachmentKind(f.mimeType))} text-primary"></i>
-                    <span class="max-w-[160px] truncate">${escapeHtml(f.name)}</span>
-                    ${ringFn(100, 'done')}
-                    <button type="button" onclick="rlRemoveSavedDocFile('${rlJsAttr(f.id)}')" class="text-red-400 hover:text-red-500"><i class="ph ph-x"></i></button>
-                </div>`).join('');
+            const savedChips = savedFiles.map(f => {
+                const kind = acAttachmentKind(f.mimeType);
+                const openUrl = f.previewUrl || f.viewUrl || f.downloadUrl || '';
+                return `
+                <div class="glass-panel rounded-xl px-3 py-2 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 overflow-hidden">
+                        ${kind === 'image' ? `<img src="${f.viewUrl || ''}" class="w-full h-full object-cover" onerror="if(window.MedBoxDrive&&'${f.driveFileId||''}')window.MedBoxDrive.loadImgFallback(this,'${f.driveFileId||''}')">` : `<i class="ph ${acAttachmentIcon(kind)} text-sm"></i>`}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-gray-700 truncate">${escapeHtml(f.name)}</p>
+                        <p class="text-[10px] text-green-600">تم الرفع بنجاح</p>
+                    </div>
+                    <div class="shrink-0 flex items-center">${ringFn(100, 'done')}</div>
+                    ${openUrl ? `<a href="${openUrl}" target="_blank" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 shrink-0" title="معاينة"><i class="ph ph-eye text-xs"></i></a>` : ''}
+                    <button type="button" onclick="rlRemoveSavedDocFile('${rlJsAttr(f.id)}')" class="w-7 h-7 glass-icon-btn rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 shrink-0" title="حذف"><i class="ph ph-trash text-xs"></i></button>
+                </div>`;
+            }).join('');
             const html = uploadingChips + savedChips + pendingChips;
             wrap.innerHTML = html;
             wrap.classList.toggle('hidden', !html);
@@ -25613,10 +25753,7 @@
                     </select>
                 </div>
 
-                <p class="text-xs font-semibold text-gray-600 flex items-center gap-1.5 mb-1">
-                    <i class="ph ph-camera text-primary"></i> تصوير ورقة الإجابة (تصحيح آلي)
-                </p>
-                <p class="text-[11px] text-gray-400 mb-2">إن كانت الورقة من عدة صفحات، صوّر كل صفحة على حدة ثم أضفها، أو ارفع ملف PDF واحداً يحوي كل صفحات ورقة الطالب دفعة واحدة — سيتم التعرّف على رمز QR واستخراج بيانات الامتحان تلقائياً من نفس الصور/الملف، وقراءة كل الصفحات معاً كورقة واحدة.</p>
+
 
                 <div id="paperCorrectionCapturePreviewWrap" class="hidden mb-3">
                     <div id="paperCorrectionCaptureThumbs" class="flex gap-2 overflow-x-auto pb-1"></div>
@@ -25626,15 +25763,15 @@
 
                 <div class="flex gap-2 justify-center mb-3 flex-wrap">
                     <label class="cursor-pointer glass-icon-btn px-4 py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-2 hover:border-primary/50">
-                        <i class="ph ph-image text-base"></i> <span id="paperCorrectionUploadLabel">رفع صورة / سكانر</span>
+                        <i class="ph ph-image text-base"></i> <span id="paperCorrectionUploadLabel">إرفاق صورة</span>
                         <input type="file" accept="image/*" multiple class="hidden" onchange="capturePaperAnswerSheetFile(event)">
                     </label>
+                    <button type="button" onclick="openPaperCorrectionCameraModal()" class="cursor-pointer glass-icon-btn px-4 py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-2 hover:border-primary/50">
+                        <i class="ph ph-camera text-base"></i> <span id="paperCorrectionCameraLabel">الكاميرا</span>
+                    </button>
+                    <input type="file" id="paperCorrectionCameraFallbackInput" accept="image/*" capture="environment" class="hidden" onchange="capturePaperAnswerSheetFile(event)">
                     <label class="cursor-pointer glass-icon-btn px-4 py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-2 hover:border-primary/50">
-                        <i class="ph ph-camera text-base"></i> <span id="paperCorrectionCameraLabel">تصوير بالكاميرا</span>
-                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="capturePaperAnswerSheetFile(event)">
-                    </label>
-                    <label class="cursor-pointer glass-icon-btn px-4 py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-2 hover:border-primary/50">
-                        <i class="ph ph-file-pdf text-base"></i> <span id="paperCorrectionPdfLabel">رفع PDF (كل الصفحات)</span>
+                        <i class="ph ph-file-pdf text-base"></i> <span id="paperCorrectionPdfLabel">إرفاق Pdf</span>
                         <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange="capturePaperAnswerSheetPdf(event)">
                     </label>
                 </div>
@@ -25648,9 +25785,7 @@
                 <button onclick="skipPaperCorrectionCapture()" class="w-full mt-2 text-xs text-gray-400 hover:text-primary py-1">
                     تخطي والإدخال اليدوي مباشرة
                 </button>
-                <button onclick="closePaperCorrectionModal(); showGeminiSettingsView();" class="w-full text-xs text-gray-400 hover:text-primary py-1 flex items-center justify-center gap-1">
-                    <i class="ph ph-gear-six"></i> إعدادات القراءة الآلية (OCR)
-                </button>
+
                 <button id="paperCorrectionChangeExamBtn" onclick="backToPaperCorrectionScan()" class="hidden mt-2 text-xs text-gray-400 flex items-center gap-1 hover:text-primary">
                     <i class="ph ph-arrow-right"></i> تغيير الامتحان المحدَّد
                 </button>
@@ -29308,13 +29443,12 @@ ${blocksHtml}
             const changeBtn = document.getElementById('paperCorrectionChangeExamBtn');
 
             if (!exam) {
-                infoEl.innerHTML = `
-                    <p class="font-bold text-gray-700 mb-1 flex items-center gap-1.5"><i class="ph ph-qr-code text-primary"></i> تحديد الامتحان تلقائياً</p>
-                    <p class="text-gray-500">ارفع أو صوّر صفحة واحدة على الأقل من ورقة الإجابة تحتوي رمز QR الخاص بالامتحان — سيُتعرَّف عليه واستخراج بياناته بشكل مخفي دون أي خطوة إضافية.</p>
-                `;
+                infoEl.innerHTML = '';
+                infoEl.classList.add('hidden');
                 if (changeBtn) changeBtn.classList.add('hidden');
                 return;
             }
+            infoEl.classList.remove('hidden');
 
             const program = programsData[programKey];
             const course  = (program?.courses || []).find(c => c.key === courseKey);
@@ -29356,8 +29490,8 @@ ${blocksHtml}
 
             const uploadLabel = document.getElementById('paperCorrectionUploadLabel');
             const cameraLabel = document.getElementById('paperCorrectionCameraLabel');
-            if (uploadLabel) uploadLabel.textContent = images.length ? 'إضافة صفحة أخرى' : 'رفع صورة / سكانر';
-            if (cameraLabel) cameraLabel.textContent = images.length ? 'تصوير صفحة أخرى' : 'تصوير بالكاميرا';
+            if (uploadLabel) uploadLabel.textContent = images.length ? 'إضافة صورة أخرى' : 'إرفاق صورة';
+            if (cameraLabel) cameraLabel.textContent = images.length ? 'تصوير صفحة أخرى' : 'الكاميرا';
 
             updatePaperCorrectionRunOcrAvailability();
         }
@@ -29386,6 +29520,72 @@ ${blocksHtml}
 
         // ---- قراءة ملف/ملفات الصورة (كاميرا أو سكانر أو رفع متعدد)، تصغيرها، وإضافتها كصفحات
         // لورقة الإجابة — مع تشغيل كشف مخفي لرمز QR على الصورة الأصلية طالما لم يُحدَّد الامتحان بعد ----
+        // ── فتح الكاميرا مباشرة لتصوير ورقة الإجابة ──
+        async function openPaperCorrectionCameraModal() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                document.getElementById('paperCorrectionCameraFallbackInput')?.click();
+                return;
+            }
+            document.getElementById('pcCameraModal')?.remove();
+            const modal = document.createElement('div');
+            modal.id = 'pcCameraModal';
+            modal.className = 'fixed inset-0 z-[10050] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4';
+            modal.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" dir="rtl">
+                    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                        <h3 class="font-bold text-gray-800 flex items-center gap-2 text-sm">
+                            <i class="ph ph-camera text-primary text-lg"></i> الكاميرا
+                        </h3>
+                        <button type="button" id="pcCamClose" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-500 flex items-center justify-center"><i class="ph ph-x"></i></button>
+                    </div>
+                    <div class="relative bg-black aspect-[3/4] max-h-[60vh] flex items-center justify-center overflow-hidden">
+                        <video id="pcCamVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                    </div>
+                    <div class="p-4 flex items-center justify-center gap-3">
+                        <button type="button" id="pcCamSwitch" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-gray-600 flex items-center gap-1"><i class="ph ph-camera-rotate"></i> تبديل</button>
+                        <button type="button" id="pcCamSnap" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5" style="background:linear-gradient(135deg,#0790AC,#056276)"><i class="ph ph-camera text-base"></i> التقاط الصورة</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+
+            let stream = null;
+            let facing = 'environment';
+            const video = modal.querySelector('#pcCamVideo');
+            const stopStream = () => { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } };
+            const startStream = async () => {
+                stopStream();
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+                    video.srcObject = stream;
+                } catch (err) {
+                    stopStream();
+                    modal.remove();
+                    document.getElementById('paperCorrectionCameraFallbackInput')?.click();
+                }
+            };
+            await startStream();
+
+            modal.querySelector('#pcCamClose').onclick = () => { stopStream(); modal.remove(); };
+            modal.querySelector('#pcCamSwitch').onclick = async () => {
+                facing = facing === 'environment' ? 'user' : 'environment';
+                await startStream();
+            };
+            modal.querySelector('#pcCamSnap').onclick = async () => {
+                if (!video.videoWidth) return;
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                canvas.getContext('2d').drawImage(video, 0, 0);
+                stopStream();
+                modal.remove();
+                canvas.toBlob(async (blob) => {
+                    if (!blob) return;
+                    const file = new File([blob], `camera-sheet-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                    await capturePaperAnswerSheetFile({ target: { files: [file], value: '' } });
+                }, 'image/jpeg', 0.9);
+            };
+        }
+
         async function capturePaperAnswerSheetFile(event) {
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
