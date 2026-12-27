@@ -28712,7 +28712,7 @@ ${blocksHtml}
             canvas.height = Math.round(img.height * scale);
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            return canvas.toDataURL('image/jpeg', 0.85);
+            return canvas.toDataURL('image/jpeg', 0.90);
         }
 
         // ---- رفع/تصوير صورة (أو أكثر) لنسخة طالب ورقية ----
@@ -28768,7 +28768,7 @@ ${blocksHtml}
                         ctx.fillStyle = '#ffffff';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
                         await page.render({ canvasContext: ctx, viewport }).promise;
-                        s.images.push(canvas.toDataURL('image/jpeg', 0.85));
+                        s.images.push(canvas.toDataURL('image/jpeg', 0.90));
                     } catch (e) {
                         showToast('⚠️ تعذّر تحويل إحدى صفحات ملف PDF', 'error');
                     }
@@ -28792,7 +28792,7 @@ ${blocksHtml}
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             await page.render({ canvasContext: ctx, viewport }).promise;
-            return canvas.toDataURL('image/jpeg', 0.85);
+            return canvas.toDataURL('image/jpeg', 0.90);
         }
 
         // ---- رفع عدة ملفات PDF دفعة واحدة لعدة طلاب معاً: يُنشئ نسخة طالب مستقلة
@@ -29898,7 +29898,7 @@ ${blocksHtml}
                 canvas.height = Math.round(img.height * scale);
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
 
                 _paperCorrection.ocrImages.push(dataUrl.split(',')[1]);
                 renderPaperCorrectionCaptureThumbs();
@@ -29961,7 +29961,7 @@ ${blocksHtml}
                         ctx.fillStyle = '#ffffff';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
                         await page.render({ canvasContext: ctx, viewport }).promise;
-                        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
 
                         _paperCorrection.ocrImages.push(dataUrl.split(',')[1]);
                         renderPaperCorrectionCaptureThumbs();
@@ -30138,7 +30138,8 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
 كن دقيقاً وواقعياً في تقدير الثقة: إن كانت العلامة أو الكتابة على الورقة غير واضحة أو مزدوجة أو ممحوّة جزئياً أو يصعب فك خط اليد فيها، اجعل الثقة منخفضة (أقل من 0.5) بدل تخمين إجابة عشوائية. أما عدم وجود أي علامة إطلاقاً (سؤال بلا إجابة) فهو أمر واضح بصرياً وليس غموضاً، فأرجعه بثقة عالية كما هو موضَّح أعلاه. أرجع confidence واحداً يمثل ثقتك الإجمالية بقراءة السؤال كاملاً (بكل أجزائه إن كان متعدد الأجزاء). تذكَّر: الهدف هو نقل الواقع كما هو على الورقة بدقة — بما في ذلك حقيقة أن سؤالاً ما بلا إجابة — وليس تقديم إجابة لكل سؤال بأي ثمن.`;
 
-            const imageParts = images.map(dataUrl => ({
+            const _enhancedImages1 = window.mbxEnhanceScanForOCR ? await Promise.all(images.map(d => window.mbxEnhanceScanForOCR(d))) : images;
+            const imageParts = _enhancedImages1.map(dataUrl => ({
                 inlineData: { mimeType: 'image/jpeg', data: (dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl) }
             }));
 
@@ -30149,7 +30150,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
-                        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+                        generationConfig: { responseMimeType: 'application/json', responseSchema: window._MBX_OCR_RESPONSE_SCHEMA || undefined, temperature: 0.0 }
                     })
                 });
                 data = await resp.json();
@@ -30320,7 +30321,8 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
             try {
                 // بناء أجزاء الطلب: نص التعليمات ثم كل صفحات صورة الورقة بترتيبها
-                const imageParts = images.map(b64 => ({ inlineData: { mimeType: 'image/jpeg', data: b64 } }));
+                const _enhancedImages2 = window.mbxEnhanceScanForOCR ? await Promise.all(images.map(b => window.mbxEnhanceScanForOCR(b))) : images;
+                const imageParts = _enhancedImages2.map(b64 => ({ inlineData: { mimeType: 'image/jpeg', data: (b64.includes(',') ? b64.split(',')[1] : b64) } }));
 
                 let resp, data;
                 try {
@@ -30329,7 +30331,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
-                            generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+                            generationConfig: { responseMimeType: 'application/json', responseSchema: window._MBX_OCR_RESPONSE_SCHEMA || undefined, temperature: 0.0 }
                         })
                     });
                     data = await resp.json();
@@ -32913,11 +32915,12 @@ ${JSON.stringify(payload, null, 0)}
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+                    generationConfig: { responseMimeType: 'application/json', temperature: 0.0 }
                 })
             });
             const data = await resp.json();
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!resp.ok) throw new Error(data?.error?.message || `فشل الاتصال بـ Gemini (${resp.status})`);
+            const rawText = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
             if (!rawText) throw new Error('لم يُرجع Gemini أي نتيجة (تحقق من مفتاح API أو الحصة المتاحة)');
 
             let parsed;
@@ -33016,11 +33019,12 @@ ${JSON.stringify(payload, null, 0)}
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+                    generationConfig: { responseMimeType: 'application/json', temperature: 0.0 }
                 })
             });
             const data = await resp.json();
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!resp.ok) throw new Error(data?.error?.message || `فشل الاتصال بـ Gemini (${resp.status})`);
+            const rawText = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
             if (!rawText) throw new Error('لم يُرجع Gemini أي نتيجة (تحقق من مفتاح API أو الحصة المتاحة)');
 
             let parsed;
@@ -35987,7 +35991,7 @@ ${JSON.stringify(payload, null, 0)}
                     <label class="flex-1 glass-panel flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm hover:border-primary/40 transition-colors">
                       <input type="radio" name="emsExamScope" value="course" class="accent-primary"
                         ${emsExamScope !== 'students' ? 'checked' : ''} onchange="emsToggleExamScopeUI()">
-                      <span>كل طلاب الدورة/الدورات المشمولة</span>
+                      <span>كل طلاب الدفعة / الدفعات المشمولة</span>
                     </label>
                     <label class="flex-1 glass-panel flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm hover:border-primary/40 transition-colors">
                       <input type="radio" name="emsExamScope" value="students" class="accent-primary"
@@ -36377,7 +36381,7 @@ ${JSON.stringify(payload, null, 0)}
                 ).map(c => c.value);
                 assignedTraineeNames = Array.from(new Set([...namesFromCourse, ...namesFromFree]));
                 if (assignedTraineeNames.length === 0) {
-                    alert('الرجاء اختيار طالب واحد على الأقل، أو التبديل إلى "كل طلاب الدورة/الدورات المشمولة"');
+                    alert('الرجاء اختيار طالب واحد على الأقل، أو التبديل إلى "كل طلاب الدفعة / الدفعات المشمولة"');
                     return;
                 }
                 assignedTraineeIds = assignedTraineeNames
@@ -36449,7 +36453,7 @@ ${JSON.stringify(payload, null, 0)}
             programTitle:  program?.title || '',
             programCode:   program?.code  || '',
             courseCode:    course?.code   || (ck || subjectName),
-            mainTrainer:   course?.mainTrainer || '',
+            mainTrainer:   ((document.getElementById('emsExamInstructorName')?.value || '').trim()) || course?.mainTrainer || '',
             examType,
             examTypeOther,
             duration,
@@ -36776,7 +36780,7 @@ ${JSON.stringify(payload, null, 0)}
               </div>
               <div class="glass-panel p-3.5 rounded-lg col-span-2">
                 <p class="text-[10px] text-gray-400 mb-1">المدرب الأساسي</p>
-                <p class="font-bold text-sm text-gray-800">${exam.mainTrainer || '—'}</p>
+                <p class="font-bold text-sm text-gray-800">${exam.instructorName || exam.mainTrainer || '—'}</p>
               </div>
               <div class="glass-panel p-3.5 rounded-lg col-span-2">
                 <p class="text-[10px] text-gray-400 mb-1">نطاق الامتحان</p>
@@ -36787,7 +36791,14 @@ ${JSON.stringify(payload, null, 0)}
                 <p class="text-xs text-gray-500 mt-1">${(exam.assignedTraineeNames||[]).join('، ') || '—'}</p>
                 ` : `
                 <p class="font-bold text-sm text-gray-800 flex items-center gap-1.5">
-                  <i class="ph ph-users"></i> كل طلاب الدورة/الدورات المشمولة
+                  <i class="ph ph-users"></i> كل طلاب الدفعة / الدفعات المشمولة${(() => {
+                                    const _keys = (Array.isArray(exam.courseKeys) && exam.courseKeys.length) ? exam.courseKeys : (ck ? [ck] : []);
+                                    const _codes = _keys.map(k => {
+                                        const _c = program?.courses?.find(x => x.key === k);
+                                        return (_c && (_c.code || _c.key)) || k;
+                                    }).filter(Boolean);
+                                    return _codes.length ? ` <span class="font-mono text-primary">(${_codes.join('، ')})</span>` : '';
+                                })()}
                 </p>`}
               </div>
             </div>
@@ -37091,9 +37102,9 @@ ${JSON.stringify(payload, null, 0)}
                 const qKey = String(q.id || ('q_' + i));
                 let bodyHtml = '';
                 if (q.type === 'tf') {
-                    bodyHtml = `<div class="q-tf-wrap" style="display:flex;gap:16px;margin-top:8px"><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ صح</span><span style="padding:4px 12px;border:1px solid #ccc;border-radius:6px;">☐ خطأ</span></div>`;
+                    bodyHtml = `<div class="q-tf-wrap" style="display:flex;gap:18px;margin-top:8px"><span style="display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border:1.5px solid #475569;border-radius:7px;font-weight:700;"><span style="width:18px;height:18px;border:1.8px solid #1e293b;border-radius:3px;display:inline-block;background:#fff;flex-shrink:0"></span>صح</span><span style="display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border:1.5px solid #475569;border-radius:7px;font-weight:700;"><span style="width:18px;height:18px;border:1.8px solid #1e293b;border-radius:3px;display:inline-block;background:#fff;flex-shrink:0"></span>خطأ</span></div>`;
                 } else if (q.type === 'mcq' && q.options) {
-                    bodyHtml = `<div class="q-mcq-grid" data-default-cols="2" style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px">${q.options.map((o,j)=>`<div class="q-mcq-opt" style="display:flex;align-items:center;gap:8px"><span class="q-opt-letter" style="width:22px;height:22px;border:1px solid #999;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:0.9em;flex-shrink:0">${String.fromCharCode(65+j)}</span><span>${o}</span></div>`).join('')}</div>`;
+                    bodyHtml = `<div class="q-mcq-grid" data-default-cols="2" style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px">${q.options.map((o,j)=>`<div class="q-mcq-opt" style="display:flex;align-items:center;gap:8px"><span class="q-opt-letter" style="width:26px;height:26px;border:1.8px solid #1e293b;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:0.95em;font-weight:700;background:#fff;flex-shrink:0">${String.fromCharCode(65+j)}</span><span>${o}</span></div>`).join('')}</div>`;
                 } else if (q.type === 'enum') {
                     bodyHtml = `<div class="q-enum-wrap" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${(q.items||[]).map((_,j)=>`<div style="display:flex;align-items:center;gap:8px"><span>${j+1}.</span><span style="flex:1;border-bottom:1px solid #ddd;min-height:20px;display:block"></span></div>`).join('')}</div>`;
                 } else if (q.type === 'essay') {
@@ -37114,7 +37125,7 @@ ${JSON.stringify(payload, null, 0)}
                       </div>
                       <div style="flex:1">
                         <strong style="font-size:0.9em;color:#6b7280">العناصر (اكتب رقم العبارة المناسبة)</strong>
-                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${q.leftItems.map(l=>`<div style="display:flex;align-items:center;gap:8px"><span style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.95em">${l}</span><span style="width:34px;height:26px;border:1px solid #999;border-radius:4px;flex-shrink:0"></span></div>`).join('')}</div>
+                        <div style="margin-top:4px;display:flex;flex-direction:column;gap:6px">${q.leftItems.map(l=>`<div style="display:flex;align-items:center;gap:8px"><span style="flex:1;padding:4px 8px;border:1px solid #ddd;border-radius:4px;font-size:0.95em">${l}</span><span style="width:42px;height:32px;border:1.8px solid #1e293b;border-radius:5px;background:#fff;flex-shrink:0"></span></div>`).join('')}</div>
                       </div>
                     </div>`;
                 }
@@ -37575,7 +37586,7 @@ ${JSON.stringify(payload, null, 0)}
     <div class="info-cell"><div class="label">نوع الامتحان</div><div class="value">${esExamTypeLabel(exam)}</div></div>
     <div class="info-cell"><div class="label">مدة الامتحان</div><div class="value">${exam.duration||'—'} دقيقة</div></div>
     <div class="info-cell"><div class="label">العلامة الكلية</div><div class="value total-val">${total}</div></div>
-    <div class="info-cell"><div class="label">المدرب / المدرس الأساسي</div><div class="value">${exam.mainTrainer||course?.mainTrainer||'—'}</div></div>
+    <div class="info-cell"><div class="label">مدرّس المقرر</div><div class="value">${exam.instructorName||exam.mainTrainer||course?.mainTrainer||'—'}</div></div>
   </div>
 </div>
 
@@ -48717,6 +48728,73 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         `;
     };
 })();
+</script>
+
+
+<!-- تحسين جودة الصور قبل الإرسال لـ Gemini OCR + responseSchema صارم -->
+<script>
+window._MBX_OCR_RESPONSE_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+        studentName: {
+            type: 'OBJECT',
+            properties: {
+                value: { type: 'STRING', nullable: true },
+                confidence: { type: 'NUMBER' }
+            }
+        },
+        answers: {
+            type: 'ARRAY',
+            items: {
+                type: 'OBJECT',
+                properties: {
+                    index: { type: 'INTEGER' },
+                    marksSeen: { type: 'STRING', nullable: true },
+                    attempted: { type: 'BOOLEAN', nullable: true },
+                    value: {},
+                    confidence: { type: 'NUMBER' }
+                },
+                required: ['index', 'confidence']
+            }
+        }
+    },
+    required: ['answers']
+};
+
+window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
+    return new Promise((resolve) => {
+        try {
+            const isFull = typeof dataUrlOrBase64 === 'string' && dataUrlOrBase64.startsWith('data:');
+            const src = isFull ? dataUrlOrBase64 : ('data:image/jpeg;base64,' + dataUrlOrBase64);
+            const img = new Image();
+            img.onload = function () {
+                try {
+                    const maxDim = 2200;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (!w || !h) { resolve(dataUrlOrBase64); return; }
+                    if (w > maxDim || h > maxDim) {
+                        const scale = maxDim / Math.max(w, h);
+                        w = Math.round(w * scale);
+                        h = Math.round(h * scale);
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.filter = 'contrast(1.18) brightness(1.04) saturate(0.85)';
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const enhancedUrl = canvas.toDataURL('image/jpeg', 0.90);
+                    resolve(isFull ? enhancedUrl : enhancedUrl.split(',')[1]);
+                } catch (_) { resolve(dataUrlOrBase64); }
+            };
+            img.onerror = function () { resolve(dataUrlOrBase64); };
+            img.src = src;
+        } catch (_) { resolve(dataUrlOrBase64); }
+    });
+};
 </script>
 
 </body>
