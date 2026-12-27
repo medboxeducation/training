@@ -144,7 +144,7 @@
             src: url('fonts/andalus/Andalus-Bold.woff2') format('woff2'), url('fonts/andalus/Andalus-Bold.ttf') format('truetype'); }
 
         /* Modern Typography */
-        body, button, input, h1, h2, h3, h4, p, span {
+        html, body, button, input, select, textarea, label, td, th, li, h1, h2, h3, h4, h5, p, span {
             font-family: 'Cairo', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
 
@@ -35303,11 +35303,34 @@ ${JSON.stringify(payload, null, 0)}
               </div>
 
               <!-- بيانات إضافية (تظهر في عرض الامتحان وورقة الطباعة) -->
-              <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
                 <div>
                   <label class="text-xs text-gray-500 mb-1 block">اسم المقرر <span class="text-red-500">*</span></label>
-                  <input id="emsExamSubjectName" type="text" value="${existingExam?.subjectName||''}" placeholder="مثال: مبادئ الإسعاف"
-                    class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary">
+                  ${(() => {
+                      const _pMods = (pk && programsData[pk] && Array.isArray(programsData[pk].modules)) ? programsData[pk].modules : [];
+                      const _curSub = existingExam?.subjectName || '';
+                      const _hasMatch = _pMods.some(m => m && m.name === _curSub);
+                      const _showSelect = _pMods.length > 0;
+                      const _opts = _pMods.map(m => {
+                          const _insts = (window.getModuleInstructorsText ? window.getModuleInstructorsText(m) : (((m.instructorTitle ? m.instructorTitle + ' ' : '') + (m.instructorName || '')).trim()));
+                          return `<option value="${m.name.replace(/"/g, '&quot;')}" data-instructor="${_insts.replace(/"/g, '&quot;')}" ${_curSub === m.name ? 'selected' : ''}>${m.name}</option>`;
+                      }).join('');
+                      return `
+                        <select id="emsExamSubjectSelect" onchange="window.emsOnSubjectSelectChange && window.emsOnSubjectSelectChange()"
+                          class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary ${_showSelect ? '' : 'hidden'}">
+                          <option value="">-- اختر المقرر --</option>
+                          ${_opts}
+                          <option value="__manual__" ${(_curSub && !_hasMatch) ? 'selected' : ''}>أخرى (إدخال يدوي)</option>
+                        </select>
+                        <input id="emsExamSubjectName" type="text" value="${_curSub}" placeholder="مثال: مبادئ الإسعاف"
+                          class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary ${_showSelect && (!_curSub || _hasMatch) ? 'hidden mt-1.5' : ''}">
+                      `;
+                  })()}
+                </div>
+                <div>
+                  <label class="text-xs text-gray-500 mb-1 block">مدرّس المقرر</label>
+                  <input id="emsExamInstructorName" type="text" value="${existingExam?.instructorName||''}" placeholder="يُملأ تلقائياً عند اختيار المقرر"
+                    class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary bg-primary/5">
                 </div>
                 <div>
                   <label class="text-xs text-gray-500 mb-1 block">اسم المنشأة التعليمية <span class="text-gray-300">(اختياري)</span></label>
@@ -36206,6 +36229,7 @@ ${JSON.stringify(payload, null, 0)}
     function emsOnCreatorProgramChange() {
         const pk = document.getElementById('emsCreatorProgramSelect')?.value || '';
         emsCurrentProgramKey = pk || null;
+        if (window.emsRefreshModulesDropdown) window.emsRefreshModulesDropdown(pk);
 
         // الحفاظ على أي طلاب أحرار محددين مسبقاً قبل إعادة البناء
         const previouslyCheckedFree = new Set(
@@ -36432,6 +36456,7 @@ ${JSON.stringify(payload, null, 0)}
             examDate:  examDate || '',
             examTime:  examTime || '',
             subjectName,
+            instructorName: (document.getElementById('emsExamInstructorName')?.value || '').trim(),
             centerName,
             passMark,
             academicYear,
@@ -47858,6 +47883,59 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const arr = _normalizeInstructors(mod);
         return arr.map(x => ((x.title ? x.title + ' ' : '') + x.name).trim()).filter(Boolean);
     }
+
+    window.getModuleInstructorsText = function (mod) {
+        return _formatInstructorsList(mod).join('، ');
+    };
+
+    window.emsOnSubjectSelectChange = function () {
+        const sel = document.getElementById('emsExamSubjectSelect');
+        const inp = document.getElementById('emsExamSubjectName');
+        const instInp = document.getElementById('emsExamInstructorName');
+        if (!sel || !inp) return;
+        if (sel.value === '__manual__') {
+            inp.classList.remove('hidden');
+            inp.value = '';
+            inp.focus();
+            if (instInp) instInp.value = '';
+        } else if (sel.value) {
+            inp.classList.add('hidden');
+            inp.value = sel.value;
+            const opt = sel.options[sel.selectedIndex];
+            const inst = (opt && opt.getAttribute('data-instructor')) || '';
+            if (instInp) instInp.value = inst;
+        } else {
+            inp.classList.add('hidden');
+            inp.value = '';
+            if (instInp) instInp.value = '';
+        }
+    };
+
+    window.emsRefreshModulesDropdown = function (programKey) {
+        const sel = document.getElementById('emsExamSubjectSelect');
+        const inp = document.getElementById('emsExamSubjectName');
+        const instInp = document.getElementById('emsExamInstructorName');
+        if (!sel || !inp) return;
+        const prog = (programKey && typeof programsData !== 'undefined' && programsData) ? programsData[programKey] : null;
+        const mods = (prog && Array.isArray(prog.modules)) ? prog.modules : [];
+        if (mods.length > 0) {
+            sel.innerHTML = '<option value="">-- اختر المقرر --</option>' +
+                mods.map(m => {
+                    const instTxt = window.getModuleInstructorsText(m);
+                    return `<option value="${_esc(m.name)}" data-instructor="${_esc(instTxt)}">${_esc(m.name)}</option>`;
+                }).join('') +
+                '<option value="__manual__">أخرى (إدخال يدوي)</option>';
+            sel.classList.remove('hidden');
+            inp.classList.add('hidden');
+            inp.value = '';
+            if (instInp) instInp.value = '';
+        } else {
+            sel.innerHTML = '';
+            sel.classList.add('hidden');
+            inp.classList.remove('hidden');
+            if (instInp) instInp.value = '';
+        }
+    };
 
     window.getAllModuleInstructors = function (program) {
         if (!program || !Array.isArray(program.modules)) return [];
