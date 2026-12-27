@@ -36794,7 +36794,8 @@ ${JSON.stringify(payload, null, 0)}
                   <i class="ph ph-users"></i> كل طلاب الدفعة / الدفعات المشمولة${(() => {
                                     const _keys = (Array.isArray(exam.courseKeys) && exam.courseKeys.length) ? exam.courseKeys : (ck ? [ck] : []);
                                     const _codes = _keys.map(k => {
-                                        const _c = program?.courses?.find(x => x.key === k);
+                                        const _p = (typeof programsData !== 'undefined' && pk && programsData[pk]) ? programsData[pk] : null;
+                                        const _c = _p?.courses?.find(x => x.key === k);
                                         return (_c && (_c.code || _c.key)) || k;
                                     }).filter(Boolean);
                                     return _codes.length ? ` <span class="font-mono text-primary">(${_codes.join('، ')})</span>` : '';
