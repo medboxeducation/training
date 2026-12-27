@@ -4968,7 +4968,7 @@
     </div>
 
     <!-- نافذة منبثقة: اختيار طريقة إضافة مدرب للدورة (المدرب الأساسي / المساعد الأول / المساعد الثاني) -->
-    <div id="courseTrainerChoiceModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onclick="if(event.target === this) closeCourseTrainerChoiceModal()">
+    <div id="courseTrainerChoiceModal" class="hidden fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onclick="if(event.target === this) closeCourseTrainerChoiceModal()">
         <div class="glass-panel bg-white/90 w-full max-w-sm rounded-2xl p-6 shadow-2xl" onclick="event.stopPropagation()">
             <div class="flex items-center justify-between mb-5 pb-4 border-b border-white/40">
                 <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
@@ -17603,7 +17603,8 @@
             // عنوان الدورات
             const subTitle = document.createElement('div');
             subTitle.className = 'px-1 py-1 mb-1';
-            subTitle.innerHTML = `<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wide flex items-center gap-1"><i class="ph ph-graduation-cap text-xs text-primary"></i> الدورات المسجلة</span>`;
+            const _sbMulti = (typeof window.isMultiCourseProgram === 'function') && window.isMultiCourseProgram(program);
+            subTitle.innerHTML = `<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wide flex items-center gap-1"><i class="ph ph-graduation-cap text-xs text-primary"></i> ${_sbMulti ? 'الدفعات المسجلة' : 'الدورات المسجلة'}</span>`;
             list.appendChild(subTitle);
 
             if (!program.courses || program.courses.length === 0) {
@@ -19465,22 +19466,25 @@
                                 </div>
                                 <div class="glass-panel p-3.5 rounded-lg col-span-2">
                                     <p class="text-[10px] text-gray-400 mb-1">${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'أسماء المدرسين' : 'المدربون'}</p>
-                                    <div class="flex flex-wrap items-stretch gap-2">
-                                        <div class="bg-white/60 rounded-lg px-3 py-1.5">
-                                            <p class="text-[9px] text-gray-400 mb-0.5">أساسي</p>
-                                            <p class="font-bold text-sm text-gray-800">${course.mainTrainer || '—'}</p>
-                                        </div>
-                                        ${course.assistTrainer1 ? `
-                                        <div class="bg-white/60 rounded-lg px-3 py-1.5">
-                                            <p class="text-[9px] text-gray-400 mb-0.5">مساعد أول</p>
-                                            <p class="font-bold text-sm text-gray-800">${course.assistTrainer1}</p>
-                                        </div>` : ''}
-                                        ${course.assistTrainer2 ? `
-                                        <div class="bg-white/60 rounded-lg px-3 py-1.5">
-                                            <p class="text-[9px] text-gray-400 mb-0.5">مساعد ثاني</p>
-                                            <p class="font-bold text-sm text-gray-800">${course.assistTrainer2}</p>
-                                        </div>` : ''}
-                                    </div>
+                                    ${(() => {
+                                        const _isMulti = window.isMultiCourseProgram && window.isMultiCourseProgram(program);
+                                        if (_isMulti) {
+                                            const _all = (Array.isArray(course.allInstructors) && course.allInstructors.length)
+                                                ? course.allInstructors
+                                                : (window.getAllModuleInstructors ? window.getAllModuleInstructors(program) : []);
+                                            if (_all.length) {
+                                                return `<div class="flex flex-wrap items-stretch gap-2">${_all.map(nm => `<div class="bg-white/70 border border-primary/15 rounded-lg px-3 py-1.5"><p class="font-bold text-xs text-gray-800">${nm}</p></div>`).join('')}</div>`;
+                                            }
+                                        }
+                                        return `<div class="flex flex-wrap items-stretch gap-2">
+                                            <div class="bg-white/60 rounded-lg px-3 py-1.5">
+                                                <p class="text-[9px] text-gray-400 mb-0.5">أساسي</p>
+                                                <p class="font-bold text-sm text-gray-800">${course.mainTrainer || '—'}</p>
+                                            </div>
+                                            ${course.assistTrainer1 ? `<div class="bg-white/60 rounded-lg px-3 py-1.5"><p class="text-[9px] text-gray-400 mb-0.5">مساعد أول</p><p class="font-bold text-sm text-gray-800">${course.assistTrainer1}</p></div>` : ''}
+                                            ${course.assistTrainer2 ? `<div class="bg-white/60 rounded-lg px-3 py-1.5"><p class="text-[9px] text-gray-400 mb-0.5">مساعد ثاني</p><p class="font-bold text-sm text-gray-800">${course.assistTrainer2}</p></div>` : ''}
+                                        </div>`;
+                                    })()}
                                 </div>
                             </div>
                         </div>
@@ -19554,6 +19558,9 @@
                 <!-- /الصف العلوي -->
 
                 ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `
+                <!-- بطاقة المقررات داخل عرض الدفعة (بنفس طريقة عرضها في البرنامج) -->
+                ${window.renderProgramModulesCardHTML ? window.renderProgramModulesCardHTML(programKey, program) : ''}
+
                 <!-- جدول الحضور اليومي (بدون مشاركة) — عرض كامل (مخفي بالكامل عن المتدرب) -->
                 <div class="staff-only">
                 ${window.renderDailyAttendanceTableHTML ? window.renderDailyAttendanceTableHTML(programKey, course) : buildAttendanceTableHTML(programKey, course)}
@@ -19648,7 +19655,7 @@
 
             const isGuest = document.body.classList.contains('guest-mode');
             // الدورات المسجلة: من الأحدث إلى الأقدم افتراضياً (حسب وقت الإضافة، وعند غيابه حسب ترتيب الإضافة)
-            const courses = (program.courses || [])
+            const courses = (program.courses || []).filter(c => !c.isModuleRecord)
                 .map((c, i) => ({ c, i, t: toComparableTime(c.createdAt) }))
                 .sort((x, y) => (y.t - x.t) || (y.i - x.i))
                 .map(o => o.c);
@@ -19981,6 +19988,7 @@
                 Object.assign(programsData[modalActiveKey], data);
                 refreshProgramCards(modalActiveKey);
                 closeProgramModal();
+                if (typeof showProgramDetails === 'function') showProgramDetails(modalActiveKey);
 
                 if (db) {
                     await offlineAwareWrite(
@@ -20146,12 +20154,11 @@
                 courseHoursInput.value = '';
                 populateCourseDaysOptions([]);
                 courseWhatsappGroupInput.value = '';
-                const _modTrainers = (window.isMultiCourseProgram && window.isMultiCourseProgram(program) && Array.isArray(program.modules))
-                    ? Array.from(new Set(program.modules.map(m => ((m.instructorTitle ? m.instructorTitle + ' ' : '') + (m.instructorName || '')).trim()).filter(Boolean)))
-                    : [];
+                const _modTrainers = (window.getAllModuleInstructors) ? window.getAllModuleInstructors(program) : [];
                 courseMainTrainerInput.value = _modTrainers[0] || '';
                 courseAssistTrainer1Input.value = _modTrainers[1] || '';
                 courseAssistTrainer2Input.value = _modTrainers[2] || '';
+                window._mbxBatchAllInstructors = _modTrainers;
                 courseInstitutionInput.value = '';
             }
 
@@ -20190,7 +20197,8 @@
                 assistTrainer1: courseAssistTrainer1Input.value.trim(),
                 assistTrainer2: courseAssistTrainer2Input.value.trim(),
                 institutionName: courseInstitutionInput.value.trim(),
-                holidays: window.getCourseHolidaysFromForm ? window.getCourseHolidaysFromForm() : []
+                holidays: window.getCourseHolidaysFromForm ? window.getCourseHolidaysFromForm() : [],
+                allInstructors: (window.getAllModuleInstructors && window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? window.getAllModuleInstructors(program) : []
             };
 
             if (courseModalMode === 'edit' && courseModalActiveCourseKey) {
@@ -47772,7 +47780,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
 
 <!-- ══════════════════════════════════════════════════════════════════
-     تطوير نظام البرامج والمقررات والدفعات (متكامل مع تصميم البرنامج الأصلي)
+     تطوير نظام البرامج والمقررات والدفعات (النسخة المحدّثة المتكاملة)
      ══════════════════════════════════════════════════════════════════ -->
 <script>
 (function () {
@@ -47781,6 +47789,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     const ACADEMIC_TITLES = ['أستاذ', 'دكتور', 'اختصاصي', 'مدرس', 'مدرب'];
     const SEMESTERS = ['الأول', 'الثاني', 'الثالث', 'صيفي'];
     let _modulesDraft = [];
+    let _modalInstructorsDraft = [];
     window._mbxPendingLinkModule = null;
 
     function _esc(v) {
@@ -47797,6 +47806,33 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const cu = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
         return (cu && (cu.fullName || cu.displayName || cu.nameAr || cu.name || cu.email)) || 'مستخدم';
     }
+
+    function _normalizeInstructors(mod) {
+        if (mod && Array.isArray(mod.instructors) && mod.instructors.length) {
+            return mod.instructors.filter(x => x && (x.name || '').trim()).map(x => ({
+                title: x.title || 'دكتور',
+                name: String(x.name || '').trim()
+            }));
+        }
+        if (mod && (mod.instructorName || '').trim()) {
+            return [{ title: mod.instructorTitle || 'دكتور', name: String(mod.instructorName).trim() }];
+        }
+        return [];
+    }
+
+    function _formatInstructorsList(mod) {
+        const arr = _normalizeInstructors(mod);
+        return arr.map(x => ((x.title ? x.title + ' ' : '') + x.name).trim()).filter(Boolean);
+    }
+
+    window.getAllModuleInstructors = function (program) {
+        if (!program || !Array.isArray(program.modules)) return [];
+        const set = new Set();
+        program.modules.forEach(m => {
+            _formatInstructorsList(m).forEach(lbl => { if (lbl) set.add(lbl); });
+        });
+        return Array.from(set);
+    };
 
     window.getProgramTypeLabel = function (program) {
         return (program && program.programType) ? program.programType : 'دورة تدريبية';
@@ -47818,11 +47854,11 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     function _isInstructorOfModule(mod) {
         if (typeof currentUser === 'undefined' || !currentUser) return false;
         if (currentUser.role === 'admin' && !currentUser.isRestrictedSubUser) return true;
-        if (hasPermission('editProgram') || hasPermission('editCourse')) return true;
+        if (typeof hasPermission === 'function' && (hasPermission('editProgram') || hasPermission('editCourse'))) return true;
         if (currentUser.role !== 'trainer') return false;
         const myName = String(currentUser.name || currentUser.displayName || currentUser.nameAr || '').trim();
-        const modName = String((mod && mod.instructorName) || '').trim();
-        return !!(myName && modName && (modName.includes(myName) || myName.includes(modName)));
+        if (!myName) return false;
+        return _normalizeInstructors(mod).some(x => x.name && (x.name.includes(myName) || myName.includes(x.name)));
     }
 
     function _notifyModule(action, programKey, mod, extraBody, opts) {
@@ -47833,6 +47869,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const mName = (mod && mod.name) || 'مقرر';
         const actor = _actorName();
         const verb = action === 'add' ? 'إضافة' : (action === 'delete' ? 'حذف' : 'تعديل');
+        const trNames = _normalizeInstructors(mod).map(x => x.name).filter(Boolean);
         const payload = {
             type: 'programModule',
             action: action,
@@ -47844,12 +47881,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         if (opts && Array.isArray(opts.targetTraineeIds) && opts.targetTraineeIds.length) {
             payload.targetTraineeIds = opts.targetTraineeIds;
         }
-        if (mod && mod.instructorName) {
-            payload.targetTrainerNames = [mod.instructorName];
-        }
-        if (opts && Array.isArray(opts.targetTrainerNames) && opts.targetTrainerNames.length) {
-            payload.targetTrainerNames = Array.from(new Set([...(payload.targetTrainerNames || []), ...opts.targetTrainerNames]));
-        }
+        if (trNames.length) payload.targetTrainerNames = trNames;
         try { addNotification(payload); } catch (e) { console.warn('notifyModule err:', e); }
     }
 
@@ -47861,7 +47893,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         }, { merge: true });
     }
 
-    // ── #programModal: dynamic courses draft rows ──
+    // ── #programModal: dynamic courses draft rows (multi-instructor + manual typing) ──
     window.onProgramTypeChange = function () {
         const sel = document.getElementById('programTypeSelect');
         const titleEl = document.getElementById('programModalTitle');
@@ -47871,7 +47903,10 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     };
 
     window.loadProgramModulesDraft = function (mods) {
-        _modulesDraft = Array.isArray(mods) ? JSON.parse(JSON.stringify(mods)) : [];
+        _modulesDraft = Array.isArray(mods) ? JSON.parse(JSON.stringify(mods)).map(m => {
+            m.instructors = _normalizeInstructors(m);
+            return m;
+        }) : [];
         const cntEl = document.getElementById('programCoursesCountInput');
         if (cntEl) cntEl.value = String(_modulesDraft.length);
         window.renderProgramCoursesDraftRows(_modulesDraft.length, true);
@@ -47882,17 +47917,38 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             const i = Number(row.getAttribute('data-pmod-idx'));
             if (!_modulesDraft[i]) return;
             const nameEl = row.querySelector('[data-pmod-field="name"]');
-            const titleEl = row.querySelector('[data-pmod-field="instructorTitle"]');
-            const trEl = row.querySelector('[data-pmod-field="instructorName"]');
             const yrEl = row.querySelector('[data-pmod-field="year"]');
             const semEl = row.querySelector('[data-pmod-field="semester"]');
             if (nameEl) _modulesDraft[i].name = nameEl.value;
-            if (titleEl) _modulesDraft[i].instructorTitle = titleEl.value;
-            if (trEl) _modulesDraft[i].instructorName = trEl.value;
             if (yrEl) _modulesDraft[i].year = yrEl.value;
             if (semEl) _modulesDraft[i].semester = semEl.value;
         });
     }
+
+    window.addDraftModuleInstructor = function (modIdx) {
+        _syncDraftFromDom();
+        const m = _modulesDraft[modIdx];
+        if (!m) return;
+        const titleEl = document.getElementById(`pmodTitlePick_${modIdx}`);
+        const nameEl = document.getElementById(`pmodTrainerInput_${modIdx}`);
+        const nm = (nameEl && nameEl.value || '').trim();
+        if (!nm) { if (nameEl) nameEl.focus(); return; }
+        if (!Array.isArray(m.instructors)) m.instructors = [];
+        const ttl = (titleEl && titleEl.value) || 'دكتور';
+        if (!m.instructors.some(x => x.name === nm)) {
+            m.instructors.push({ title: ttl, name: nm });
+        }
+        if (nameEl) nameEl.value = '';
+        window.renderProgramCoursesDraftRows(_modulesDraft.length, true);
+    };
+
+    window.removeDraftModuleInstructor = function (modIdx, instIdx) {
+        _syncDraftFromDom();
+        const m = _modulesDraft[modIdx];
+        if (!m || !Array.isArray(m.instructors)) return;
+        m.instructors.splice(instIdx, 1);
+        window.renderProgramCoursesDraftRows(_modulesDraft.length, true);
+    };
 
     window.renderProgramCoursesDraftRows = function (rawCount, skipSync) {
         const count = Math.max(0, Math.min(50, parseInt(rawCount, 10) || 0));
@@ -47901,16 +47957,14 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             _modulesDraft.push({
                 id: _uid('mod'),
                 name: '',
+                instructors: [],
                 instructorTitle: 'دكتور',
                 instructorName: '',
                 year: 'السنة الأولى',
                 semester: 'الأول',
                 totalMark: 100,
                 passMark: 60,
-                academicCourseId: null,
-                evaluations: {},
-                attendance: {},
-                grades: {}
+                academicCourseId: null
             });
         }
         if (_modulesDraft.length > count) _modulesDraft = _modulesDraft.slice(0, count);
@@ -47925,37 +47979,44 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         }
         wrap.classList.remove('hidden');
         box.innerHTML = _modulesDraft.map((m, i) => {
+            const insts = _normalizeInstructors(m);
             const inputId = `pmodTrainerInput_${i}`;
             return `
-            <div class="p-3 rounded-xl bg-white border border-gray-200 grid grid-cols-1 md:grid-cols-12 gap-2 items-end" data-pmod-idx="${i}">
-                <div class="md:col-span-3">
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">اسم المقرر ${i + 1} *</label>
-                    <input type="text" data-pmod-field="name" value="${_esc(m.name)}" placeholder="مثال: التشريح"
-                        class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs">
+            <div class="p-3 rounded-xl bg-white border border-primary/20 space-y-2" data-pmod-idx="${i}">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                    <div class="md:col-span-5">
+                        <label class="block text-[10px] font-bold text-gray-500 mb-1">اسم المقرر ${i + 1} *</label>
+                        <input type="text" data-pmod-field="name" value="${_esc(m.name)}" placeholder="مثال: التشريح"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs">
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="block text-[10px] font-bold text-gray-500 mb-1">السنة الدراسية</label>
+                        <input type="text" data-pmod-field="year" value="${_esc(m.year || '')}" placeholder="السنة الأولى"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs">
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-[10px] font-bold text-gray-500 mb-1">الفصل الدراسي</label>
+                        <select data-pmod-field="semester" class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
+                            ${SEMESTERS.map(s => `<option value="${s}" ${m.semester === s ? 'selected' : ''}>${s}</option>`).join('')}
+                        </select>
+                    </div>
                 </div>
-                <div class="md:col-span-2">
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">اللقب الأكاديمي</label>
-                    <select data-pmod-field="instructorTitle" class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
-                        ${ACADEMIC_TITLES.map(t => `<option value="${t}" ${m.instructorTitle === t ? 'selected' : ''}>${t}</option>`).join('')}
-                    </select>
-                </div>
-                <div class="md:col-span-3">
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">مدرس المقرر</label>
-                    <input id="${inputId}" type="text" readonly data-pmod-field="instructorName" value="${_esc(m.instructorName || '')}"
-                        onclick="if(typeof openCourseTrainerChoiceModal==='function'){openCourseTrainerChoiceModal('${inputId}','مدرس المقرر ${i + 1}');}"
-                        placeholder="اضغط للبحث أو إضافة مدرّب"
-                        class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs bg-white cursor-pointer">
-                </div>
-                <div class="md:col-span-2">
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">السنة الدراسية</label>
-                    <input type="text" data-pmod-field="year" value="${_esc(m.year || '')}" placeholder="السنة الأولى"
-                        class="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs">
-                </div>
-                <div class="md:col-span-2">
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">الفصل الدراسي</label>
-                    <select data-pmod-field="semester" class="w-full px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
-                        ${SEMESTERS.map(s => `<option value="${s}" ${m.semester === s ? 'selected' : ''}>${s}</option>`).join('')}
-                    </select>
+                <div class="space-y-1.5 pt-1 border-t border-gray-100">
+                    <label class="block text-[10px] font-bold text-gray-500">المدرسون (يمكن إضافة أكثر من مدرس أو الكتابة مباشرة)</label>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${insts.map((x, j) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-semibold">
+                            ${_esc(x.title)} ${_esc(x.name)}
+                            <button type="button" onclick="window.removeDraftModuleInstructor(${i},${j})" class="hover:text-red-500">&times;</button>
+                        </span>`).join('')}
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <select id="pmodTitlePick_${i}" class="px-2 py-1.5 rounded-lg border border-gray-300 text-xs bg-white">
+                            ${ACADEMIC_TITLES.map(t => `<option value="${t}">${t}</option>`).join('')}
+                        </select>
+                        <input id="${inputId}" type="text" placeholder="اكتب اسم المدرس أو اضغط بحث..." class="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs bg-white" onkeydown="if(event.key==='Enter'){event.preventDefault();window.addDraftModuleInstructor(${i});}">
+                        <button type="button" onclick="if(typeof openCourseTrainerChoiceModal==='function')openCourseTrainerChoiceModal('${inputId}','مدرس المقرر ${i + 1}')" class="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold" title="بحث في السجل"><i class="ph ph-magnifying-glass"></i></button>
+                        <button type="button" onclick="window.addDraftModuleInstructor(${i})" class="px-2.5 py-1.5 rounded-lg bg-primary text-white text-xs font-bold flex items-center gap-1"><i class="ph ph-plus"></i> إضافة</button>
+                    </div>
                 </div>
             </div>`;
         }).join('');
@@ -47969,19 +48030,19 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             .filter(m => (m.name || '').trim())
             .map(m => {
                 const prev = prevMap[m.id] || {};
+                const insts = _normalizeInstructors(m);
+                const first = insts[0] || { title: 'دكتور', name: '' };
                 return Object.assign({}, prev, {
                     id: m.id || _uid('mod'),
                     name: m.name.trim(),
-                    instructorTitle: m.instructorTitle || 'دكتور',
-                    instructorName: (m.instructorName || '').trim(),
+                    instructors: insts,
+                    instructorTitle: first.title,
+                    instructorName: first.name,
                     year: (m.year || '').trim(),
                     semester: m.semester || 'الأول',
                     totalMark: Number.isFinite(Number(prev.totalMark)) ? Number(prev.totalMark) : 100,
                     passMark: Number.isFinite(Number(prev.passMark)) ? Number(prev.passMark) : 60,
-                    academicCourseId: prev.academicCourseId || m.academicCourseId || null,
-                    evaluations: prev.evaluations || {},
-                    attendance: prev.attendance || {},
-                    grades: prev.grades || {}
+                    academicCourseId: prev.academicCourseId || m.academicCourseId || null
                 });
             });
     };
@@ -48021,7 +48082,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         return out;
     };
 
-    // ── Stacked Course Cards under Program Info (Req 4) ──
+    // ── Stacked Course Cards (harmonized app theme colors) ──
     window.renderProgramModulesCardHTML = function (programKey, program) {
         const mods = Array.isArray(program.modules) ? program.modules : [];
         const canAdd = _canManagePrograms('add');
@@ -48030,33 +48091,34 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         return `
             <div class="glass-element rounded-xl p-5">
                 <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
-                    <h3 class="font-bold text-base text-indigo-700 flex items-center gap-2">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
                         <i class="ph ph-books"></i> المقررات
-                        <span class="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-bold">${mods.length}</span>
+                        <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${mods.length}</span>
                     </h3>
-                    ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm">
+                    ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
                         <i class="ph ph-plus"></i> إضافة مقرر جديد
                     </button>` : ''}
                 </div>
                 ${mods.length > 0 ? `
                 <div class="space-y-3">
                     ${mods.map(m => {
-                        const inst = ((m.instructorTitle ? m.instructorTitle + ' ' : '') + (m.instructorName || '')).trim() || 'لم يُحدَّد مدرّس';
+                        const instList = _formatInstructorsList(m);
+                        const instText = instList.length ? instList.join('، ') : 'لم يُحدَّد مدرّس';
                         const yrSem = [m.year, m.semester ? ('الفصل ' + m.semester) : ''].filter(Boolean).join(' • ');
                         return `
-                        <div class="glass-panel p-4 rounded-xl border border-indigo-100 hover:border-indigo-400 transition-all cursor-pointer flex items-center justify-between gap-3" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')">
+                        <div class="glass-panel p-4 rounded-xl border border-primary/15 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between gap-3" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')">
                             <div class="space-y-1 min-w-0">
-                                <p class="font-bold text-sm text-gray-900 truncate flex items-center gap-1.5">
-                                    <i class="ph ph-book-open text-indigo-600"></i> ${_esc(m.name)}
+                                <p class="font-bold text-sm text-gray-900 truncate flex items-center gap-1.5 flex-wrap">
+                                    <i class="ph ph-book-open text-primary"></i> ${_esc(m.name)}
                                     ${m.academicCourseId ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">مرتبط بالموسوعة</span>' : ''}
                                 </p>
-                                <p class="text-xs text-gray-600 flex items-center gap-1"><i class="ph ph-chalkboard-teacher text-primary"></i> ${_esc(inst)}</p>
+                                <p class="text-xs text-gray-600 flex items-center gap-1"><i class="ph ph-chalkboard-teacher text-primary/80"></i> ${_esc(instText)}</p>
                                 <p class="text-[11px] text-gray-400">${_esc(yrSem || '—')}</p>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
-                                ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
+                                ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
                                 ${canDel ? `<button type="button" title="حذف المقرر" onclick="window.deleteProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-sm"></i></button>` : ''}
-                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-gray-600 flex items-center justify-center"><i class="ph ph-caret-left text-sm"></i></button>
+                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"><i class="ph ph-caret-left text-sm"></i></button>
                             </div>
                         </div>`;
                     }).join('')}
@@ -48069,14 +48131,42 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         `;
     };
 
-    // ── Add / Edit / Delete Module Modal ──
+    // ── Add / Edit / Delete Module Modal (multi-instructor + z-[10020] below trainer modal z-[10050]) ──
+    function _renderModalInstructorsChips() {
+        const box = document.getElementById('mbxModInstChips');
+        if (!box) return;
+        box.innerHTML = _modalInstructorsDraft.map((x, idx) => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+                ${_esc(x.title)} ${_esc(x.name)}
+                <button type="button" onclick="window.removeModalModInstructor(${idx})" class="hover:text-red-500 font-bold">&times;</button>
+            </span>
+        `).join('') || '<span class="text-[11px] text-gray-400">لم يُضَف مدرس بعد</span>';
+    }
+
+    window.addModalModInstructor = function () {
+        const ttl = (document.getElementById('mbxModTitle') || {}).value || 'دكتور';
+        const inp = document.getElementById('mbxModTrainer');
+        const nm = (inp && inp.value || '').trim();
+        if (!nm) { if (inp) inp.focus(); return; }
+        if (!_modalInstructorsDraft.some(x => x.name === nm)) {
+            _modalInstructorsDraft.push({ title: ttl, name: nm });
+        }
+        if (inp) inp.value = '';
+        _renderModalInstructorsChips();
+    };
+
+    window.removeModalModInstructor = function (idx) {
+        _modalInstructorsDraft.splice(idx, 1);
+        _renderModalInstructorsChips();
+    };
+
     function _ensureModEditModal() {
         let el = document.getElementById('mbxProgramModuleEditModal');
         if (el) return el;
         el = document.createElement('div');
         el.id = 'mbxProgramModuleEditModal';
         el.dir = 'rtl';
-        el.className = 'hidden fixed inset-0 z-[10018] items-center justify-center bg-black/50 backdrop-blur-sm p-4';
+        el.className = 'hidden fixed inset-0 z-[10020] items-center justify-center bg-black/50 backdrop-blur-sm p-4';
         el.innerHTML = `
             <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-4">
                 <div class="flex items-center justify-between border-b pb-3">
@@ -48088,16 +48178,16 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         <label class="block font-bold text-gray-700 mb-1">اسم المقرر *</label>
                         <input id="mbxModName" type="text" class="w-full px-3 py-2 rounded-xl border border-gray-300">
                     </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <div>
-                            <label class="block font-bold text-gray-700 mb-1">اللقب</label>
-                            <select id="mbxModTitle" class="w-full px-2 py-2 rounded-xl border border-gray-300 bg-white">
+                    <div class="space-y-1.5">
+                        <label class="block font-bold text-gray-700">مدرسو المقرر (يمكن اختيار أكثر من مدرس أو الكتابة مباشرة)</label>
+                        <div id="mbxModInstChips" class="flex flex-wrap gap-1.5 min-h-[26px] p-2 rounded-xl bg-slate-50 border border-gray-200"></div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <select id="mbxModTitle" class="px-2 py-2 rounded-xl border border-gray-300 bg-white">
                                 ${ACADEMIC_TITLES.map(t => `<option value="${t}">${t}</option>`).join('')}
                             </select>
-                        </div>
-                        <div class="col-span-2">
-                            <label class="block font-bold text-gray-700 mb-1">مدرس المقرر</label>
-                            <input id="mbxModTrainer" type="text" readonly onclick="if(typeof openCourseTrainerChoiceModal==='function')openCourseTrainerChoiceModal('mbxModTrainer','مدرس المقرر')" placeholder="اضغط للاختيار أو إضافة مدرّب" class="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white cursor-pointer">
+                            <input id="mbxModTrainer" type="text" placeholder="اكتب اسم المدرس أو ابحث..." class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-gray-300 bg-white" onkeydown="if(event.key==='Enter'){event.preventDefault();window.addModalModInstructor();}">
+                            <button type="button" onclick="if(typeof openCourseTrainerChoiceModal==='function')openCourseTrainerChoiceModal('mbxModTrainer','مدرس المقرر')" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold" title="بحث أو إضافة من السجل"><i class="ph ph-magnifying-glass"></i></button>
+                            <button type="button" onclick="window.addModalModInstructor()" class="px-3 py-2 rounded-xl bg-primary text-white font-bold flex items-center gap-1"><i class="ph ph-plus"></i> إضافة</button>
                         </div>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
@@ -48125,7 +48215,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 </div>
                 <div class="flex justify-end gap-2 pt-2 border-t">
                     <button type="button" onclick="window.closeModEditModal()" class="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 text-xs font-bold">إلغاء</button>
-                    <button type="button" id="mbxModSaveBtn" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">حفظ المقرر</button>
+                    <button type="button" id="mbxModSaveBtn" class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold">حفظ المقرر</button>
                 </div>
             </div>
         `;
@@ -48152,7 +48242,9 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         document.getElementById('mbxModEditTitle').textContent = mod ? 'تعديل المقرر' : 'إضافة مقرر جديد';
         document.getElementById('mbxModName').value = mod ? (mod.name || '') : '';
         document.getElementById('mbxModTitle').value = mod ? (mod.instructorTitle || 'دكتور') : 'دكتور';
-        document.getElementById('mbxModTrainer').value = mod ? (mod.instructorName || '') : '';
+        document.getElementById('mbxModTrainer').value = '';
+        _modalInstructorsDraft = mod ? JSON.parse(JSON.stringify(_normalizeInstructors(mod))) : [];
+        _renderModalInstructorsChips();
         document.getElementById('mbxModYear').value = mod ? (mod.year || 'السنة الأولى') : 'السنة الأولى';
         document.getElementById('mbxModSemester').value = mod ? (mod.semester || 'الأول') : 'الأول';
         document.getElementById('mbxModTotalMark').value = mod && mod.totalMark != null ? mod.totalMark : 100;
@@ -48161,11 +48253,17 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         document.getElementById('mbxModSaveBtn').onclick = async function () {
             const name = document.getElementById('mbxModName').value.trim();
             if (!name) { alert('يرجى إدخال اسم المقرر'); return; }
+            // إذا كتب المستخدم اسماً في الحقل دون الضغط على "إضافة"، نضيفه تلقائياً
+            if ((document.getElementById('mbxModTrainer').value || '').trim()) {
+                window.addModalModInstructor();
+            }
             if (!Array.isArray(prog.modules)) prog.modules = [];
+            const first = _modalInstructorsDraft[0] || { title: 'دكتور', name: '' };
             const fields = {
                 name,
-                instructorTitle: document.getElementById('mbxModTitle').value,
-                instructorName: document.getElementById('mbxModTrainer').value.trim(),
+                instructors: JSON.parse(JSON.stringify(_modalInstructorsDraft)),
+                instructorTitle: first.title,
+                instructorName: first.name,
                 year: document.getElementById('mbxModYear').value.trim(),
                 semester: document.getElementById('mbxModSemester').value,
                 totalMark: Number(document.getElementById('mbxModTotalMark').value) || 100,
@@ -48176,14 +48274,14 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 Object.assign(mod, fields);
                 savedMod = mod;
             } else {
-                savedMod = Object.assign({ id: _uid('mod'), academicCourseId: null, evaluations: {}, attendance: {}, grades: {} }, fields);
+                savedMod = Object.assign({ id: _uid('mod'), academicCourseId: null }, fields);
                 prog.modules.push(savedMod);
             }
             await _persistProgramModules(programKey);
             _notifyModule(mod ? 'edit' : 'add', programKey, savedMod, '');
             window.closeModEditModal();
             if (typeof showToast === 'function') showToast(mod ? 'تم تعديل المقرر وإرسال إشعار' : 'تمت إضافة المقرر وإرسال إشعار', 'success');
-            showProgramDetails(programKey);
+            if (typeof showProgramDetails === 'function') showProgramDetails(programKey);
         };
         el.classList.remove('hidden');
         el.classList.add('flex');
@@ -48200,15 +48298,18 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         await _persistProgramModules(programKey);
         _notifyModule('delete', programKey, mod, '');
         if (typeof showToast === 'function') showToast('تم حذف المقرر وإرسال إشعار', 'success');
-        showProgramDetails(programKey);
+        if (typeof showProgramDetails === 'function') showProgramDetails(programKey);
     };
 
-    // ── Req 13: Link Academic Encyclopedia course to Module ──
-    window.createAcademicCourseForModule = function (programKey, moduleId) {
+    // ── Req 13 FIX: Opens Academic Encyclopedia section FIRST, then new course designer! ──
+    window.createAcademicCourseForModule = async function (programKey, moduleId) {
         const prog = programsData[programKey];
         const mod = prog && (prog.modules || []).find(x => x.id === moduleId);
         if (!mod) return;
         window._mbxPendingLinkModule = { programKey, moduleId };
+        if (typeof showAcademicCoursesSection === 'function') {
+            await showAcademicCoursesSection();
+        }
         if (typeof acOpenNewCourseDesigner === 'function') {
             acOpenNewCourseDesigner();
             setTimeout(() => {
@@ -48220,7 +48321,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 if (cInp) cInp.value = mod.name || '';
                 if (yInp) yInp.value = mod.year || '';
                 if (sSel) sSel.value = mod.semester || '';
-            }, 80);
+            }, 120);
         } else {
             alert('تعذر فتح محرر المقررات الدراسية في الموسوعة الأكاديمية.');
         }
@@ -48235,31 +48336,61 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         _notifyModule('edit', programKey, mod, `تم ربط المقرر الدراسي "${courseName || mod.name}" في الموسوعة الأكاديمية`);
     };
 
-    // ── Req 5: Course Content View (Academic Encyclopedia style + 3 Tables) ──
+    // ── Hidden synced module course record so native Attendance/Assessment/Grades tables work 100%! ──
+    function _ensureModuleCourseRecord(programKey, mod) {
+        const prog = programsData[programKey];
+        if (!prog) return null;
+        if (!Array.isArray(prog.courses)) prog.courses = [];
+        const key = 'mod-' + mod.id;
+        let rec = prog.courses.find(c => c.key === key);
+        const batchTrainees = Array.from(new Set(
+            prog.courses.filter(c => !c.isModuleRecord).flatMap(c => c.traineesList || []).filter(Boolean)
+        ));
+        const refBatch = prog.courses.find(c => !c.isModuleRecord) || {};
+        if (!rec) {
+            rec = {
+                key: key,
+                code: mod.name,
+                isModuleRecord: true,
+                moduleId: mod.id,
+                startDate: refBatch.startDate || '',
+                sessions: refBatch.sessions || 8,
+                hours: refBatch.hours || 16,
+                days: Array.isArray(refBatch.days) && refBatch.days.length ? refBatch.days : ['sunday', 'tuesday'],
+                holidays: Array.isArray(refBatch.holidays) ? refBatch.holidays : [],
+                traineesList: batchTrainees,
+                traineesCount: batchTrainees.length,
+                attendance: {},
+                assessmentConfig: { configured: false, attTotal: 0, partTotal: 0, quizCount: 0, practCount: 0, examCount: 0, projCount: 0, quizzes: [], practs: [], exams: [], projects: [] },
+                grades: {}
+            };
+            prog.courses.push(rec);
+            if (typeof db !== 'undefined' && db) {
+                db.collection('programs').doc(programKey).collection('courses').doc(key).set(rec, { merge: true }).catch(() => {});
+            }
+        } else {
+            // Sync trainees from batches so new students always appear inside the module
+            const merged = Array.from(new Set([...(rec.traineesList || []), ...batchTrainees]));
+            rec.traineesList = merged;
+            rec.traineesCount = merged.length;
+        }
+        return rec;
+    }
+
+    // ── Course Content View (using NATIVE Attendance, Assessment Setup & Grades tables!) ──
     window.openProgramModuleView = function (programKey, moduleId) {
         const prog = programsData[programKey];
         if (!prog) return;
         const mod = (prog.modules || []).find(x => x.id === moduleId);
         if (!mod) return;
 
-        const isTrainee = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainee');
-        const canEdit = _isInstructorOfModule(mod);
-        const inst = ((mod.instructorTitle ? mod.instructorTitle + ' ' : '') + (mod.instructorName || '')).trim() || 'لم يُحدَّد';
+        const instList = _formatInstructorsList(mod);
+        const instText = instList.length ? instList.join('، ') : 'لم يُحدَّد';
         const totalMark = Number.isFinite(Number(mod.totalMark)) ? Number(mod.totalMark) : 100;
         const passMark = Number.isFinite(Number(mod.passMark)) ? Number(mod.passMark) : 60;
+        const canEdit = _isInstructorOfModule(mod);
+        const rec = _ensureModuleCourseRecord(programKey, mod);
 
-        // Gather trainees from program's batches/courses
-        const traineeSet = new Set();
-        (prog.courses || []).forEach(c => (c.traineesList || []).forEach(n => { if (n) traineeSet.add(n); }));
-        let trainees = Array.from(traineeSet);
-        if (isTrainee) {
-            const myName = (currentUser && (currentUser.nameAr || currentUser.name || currentUser.displayName)) || '';
-            const myReg = (typeof registryTrainees !== 'undefined' && currentUser.traineeId) ? registryTrainees.find(t => t.id === currentUser.traineeId) : null;
-            const matchName = (myReg && myReg.nameAr) || myName;
-            trainees = trainees.filter(n => n === matchName);
-        }
-
-        // Check linked Academic Encyclopedia course
         const linkedAc = (mod.academicCourseId && typeof acCoursesCache !== 'undefined' && Array.isArray(acCoursesCache))
             ? acCoursesCache.find(c => c.id === mod.academicCourseId)
             : null;
@@ -48267,6 +48398,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         if (detailsTitle) {
             detailsTitle.textContent = mod.name;
             detailsTitle.dataset.activeKey = programKey;
+            detailsTitle.dataset.activeCourse = rec ? rec.key : '';
         }
         const subEl = document.getElementById('detailsSubtitle');
         if (subEl) subEl.textContent = `${window.getProgramTypeLabel(prog)} — ${prog.title}`;
@@ -48281,7 +48413,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         if (actionsBar) {
             actionsBar.innerHTML = canEdit ? `
                 <div class="flex items-center gap-1.5 flex-wrap">
-                    <button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="glass-icon-btn px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 flex items-center gap-1">
+                    <button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="glass-icon-btn px-3 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 flex items-center gap-1 transition-colors">
                         <i class="ph ph-book-open"></i> إضافة مقرر دراسي
                     </button>
                     <button type="button" onclick="window.editProgramModule('${programKey}','${_esc(mod.id)}')" class="glass-icon-btn px-3 py-1.5 rounded-xl text-xs font-bold text-primary flex items-center gap-1">
@@ -48290,152 +48422,53 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 </div>` : '';
         }
 
-        if (!mod.evaluations) mod.evaluations = {};
-        if (!mod.attendance) mod.attendance = {};
-        if (!mod.grades) mod.grades = {};
-
         const container = document.getElementById('detailsViewBody');
         container.innerHTML = `
             <div class="space-y-5">
-                <!-- بطاقة رأس المقرر (بدون اسم مؤلف وبدون سنة نشر) -->
+                <!-- رأس المقرر (متوافق مع ألوان البرنامج العامة، بدون مؤلف وسنة نشر) -->
                 <div class="glass-element rounded-xl p-5">
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                         <div>
-                            <h2 class="text-lg font-extrabold text-gray-900 flex items-center gap-2"><i class="ph ph-book-open text-indigo-600"></i> ${_esc(mod.name)}</h2>
-                            <p class="text-xs text-gray-600 mt-1"><i class="ph ph-chalkboard-teacher text-primary"></i> مدرّس المقرر: <strong>${_esc(inst)}</strong></p>
+                            <h2 class="text-lg font-extrabold text-gray-900 flex items-center gap-2"><i class="ph ph-book-open text-primary"></i> ${_esc(mod.name)}</h2>
+                            <p class="text-xs text-gray-600 mt-1"><i class="ph ph-chalkboard-teacher text-primary"></i> مدرّسو المقرر: <strong>${_esc(instText)}</strong></p>
                         </div>
-                        <button type="button" onclick="showProgramDetails('${programKey}')" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1">
-                            <i class="ph ph-arrow-right"></i> رجوع إلى ${window.getProgramTypeLabel(prog)}
-                        </button>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            ${canEdit ? `<button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
+                                <i class="ph ph-book-open"></i> إضافة مقرر دراسي
+                            </button>` : ''}
+                            <button type="button" onclick="showProgramDetails('${programKey}')" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1">
+                                <i class="ph ph-arrow-right"></i> رجوع
+                            </button>
+                        </div>
                     </div>
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                         <div class="glass-panel p-3 rounded-lg"><p class="text-[10px] text-gray-400">السنة الدراسية</p><p class="font-bold text-gray-800 mt-0.5">${_esc(mod.year || '—')}</p></div>
                         <div class="glass-panel p-3 rounded-lg"><p class="text-[10px] text-gray-400">الفصل الدراسي</p><p class="font-bold text-gray-800 mt-0.5">${_esc(mod.semester || '—')}</p></div>
-                        <div class="glass-panel p-3 rounded-lg"><p class="text-[10px] text-gray-400">العلامة الكلية</p><p class="font-bold text-indigo-700 mt-0.5">${totalMark}</p></div>
+                        <div class="glass-panel p-3 rounded-lg"><p class="text-[10px] text-gray-400">العلامة الكلية</p><p class="font-bold text-primary mt-0.5">${totalMark}</p></div>
                         <div class="glass-panel p-3 rounded-lg"><p class="text-[10px] text-gray-400">معدل النجاح</p><p class="font-bold text-emerald-700 mt-0.5">${passMark}</p></div>
                     </div>
                     ${linkedAc ? `
                     <div class="mt-4 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2 flex-wrap">
                         <div class="text-xs text-emerald-900"><strong>مرتبط بالموسوعة الأكاديمية:</strong> ${_esc(linkedAc.courseName)} (${(linkedAc.chapters || []).length} فصل · ${(linkedAc.attachments || []).length} مرفق)</div>
-                        <button type="button" onclick="if(typeof acShowCourseView==='function')acShowCourseView(acCoursesCache.find(c=>c.id==='${_esc(linkedAc.id)}'),'${_esc(linkedAc.id)}')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">فتح في الموسوعة</button>
+                        <button type="button" onclick="showAcademicCoursesSection().then(()=>{const c=acCoursesCache.find(x=>x.id==='${_esc(linkedAc.id)}');if(c)acShowCourseView(c,'${_esc(linkedAc.id)}');})" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">فتح في الموسوعة</button>
                     </div>` : ''}
                 </div>
 
-                <!-- 1. جدول التقييم الخاص بالمقرر -->
-                <div class="glass-element rounded-xl p-5">
-                    <h3 class="font-bold text-sm text-primary mb-3 flex items-center gap-2"><i class="ph ph-star"></i> جدول التقييم الخاص بالمقرر</h3>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-xs border-collapse">
-                            <thead><tr class="bg-slate-100 border-b"><th class="text-right p-2">الطالب</th><th class="text-center p-2">التقييم / ملاحظة</th></tr></thead>
-                            <tbody>
-                                ${trainees.map(name => `
-                                    <tr class="border-b">
-                                        <td class="p-2 font-semibold">${_esc(name)}</td>
-                                        <td class="p-2 text-center">${canEdit
-                                            ? `<input type="text" data-mod-eval="${_esc(name)}" value="${_esc(mod.evaluations[name] || '')}" placeholder="ملاحظة أو تقييم" class="w-full max-w-xs px-2 py-1 rounded-lg border border-gray-300 text-xs">`
-                                            : _esc(mod.evaluations[name] || '—')}</td>
-                                    </tr>`).join('') || '<tr><td colspan="2" class="text-center py-4 text-gray-400">لا يوجد طلاب مسجلون في دفعات هذا البرنامج.</td></tr>'}
-                            </tbody>
-                        </table>
-                    </div>
+                <!-- الجداول الأصلية للدورة (جدول الحضور والمشاركة + إعداد جدول التقييم + جدول الدرجات الشامل) -->
+                ${rec ? `
+                <div class="staff-only">
+                    ${typeof buildAttendanceTableHTML === 'function' ? buildAttendanceTableHTML(programKey, rec) : ''}
                 </div>
-
-                <!-- 2. جدول الحضور والمشاركة الخاص بالمقرر -->
-                <div class="glass-element rounded-xl p-5">
-                    <h3 class="font-bold text-sm text-primary mb-3 flex items-center gap-2"><i class="ph ph-check-square"></i> جدول الحضور والمشاركة للمقرر</h3>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-xs border-collapse">
-                            <thead><tr class="bg-slate-100 border-b"><th class="text-right p-2">الطالب</th><th class="text-center p-2">الحضور والمشاركة (A/B/C/D/غائب)</th></tr></thead>
-                            <tbody>
-                                ${trainees.map(name => {
-                                    const val = mod.attendance[name] || '';
-                                    return `<tr class="border-b">
-                                        <td class="p-2 font-semibold">${_esc(name)}</td>
-                                        <td class="p-2 text-center">${canEdit
-                                            ? `<select data-mod-att="${_esc(name)}" class="px-2 py-1 rounded-lg border border-gray-300 bg-white text-xs">
-                                                <option value="" ${val === '' ? 'selected' : ''}>—</option>
-                                                <option value="A" ${val === 'A' ? 'selected' : ''}>A - ممتاز</option>
-                                                <option value="B" ${val === 'B' ? 'selected' : ''}>B - جيد جداً</option>
-                                                <option value="C" ${val === 'C' ? 'selected' : ''}>C - وسط</option>
-                                                <option value="D" ${val === 'D' ? 'selected' : ''}>D - ضعيف</option>
-                                                <option value="absent" ${val === 'absent' ? 'selected' : ''}>غائب</option>
-                                              </select>`
-                                            : _esc(val || '—')}</td>
-                                    </tr>`;
-                                }).join('') || '<tr><td colspan="2" class="text-center py-4 text-gray-400">لا يوجد طلاب مسجلون.</td></tr>'}
-                            </tbody>
-                        </table>
-                    </div>
+                <div class="staff-only">
+                    ${typeof buildAssessmentSetupHTML === 'function' ? buildAssessmentSetupHTML(programKey, rec) : ''}
                 </div>
-
-                <!-- 3. جدول الدرجات الخاصة بالمقرر -->
-                <div class="glass-element rounded-xl p-5">
-                    <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                        <h3 class="font-bold text-sm text-emerald-700 flex items-center gap-2"><i class="ph ph-exam"></i> جدول الدرجات الخاصة بالمقرر (من ${totalMark})</h3>
-                        ${canEdit ? `<button type="button" onclick="window.saveProgramModuleTables('${programKey}','${_esc(mod.id)}')" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i class="ph ph-floppy-disk"></i> حفظ الكل وإرسال إشعار</button>` : ''}
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-xs border-collapse">
-                            <thead><tr class="bg-slate-100 border-b"><th class="text-right p-2">الطالب</th><th class="text-center p-2">العلامة النهائية</th><th class="text-center p-2">الحالة</th></tr></thead>
-                            <tbody>
-                                ${trainees.map(name => {
-                                    const raw = mod.grades[name];
-                                    const num = (raw !== '' && raw != null) ? Number(raw) : NaN;
-                                    const badge = !Number.isFinite(num)
-                                        ? '<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px]">—</span>'
-                                        : (num >= passMark
-                                            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">ناجح</span>'
-                                            : '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">راسب</span>');
-                                    return `<tr class="border-b">
-                                        <td class="p-2 font-semibold">${_esc(name)}</td>
-                                        <td class="p-2 text-center">${canEdit
-                                            ? `<input type="number" min="0" max="${totalMark}" step="0.5" data-mod-grade="${_esc(name)}" value="${raw != null ? _esc(raw) : ''}" placeholder="—" class="w-20 px-2 py-1 rounded-lg border border-gray-300 text-center font-bold">`
-                                            : `<span class="font-bold">${raw != null ? _esc(raw) : '—'}</span>`}</td>
-                                        <td class="p-2 text-center">${badge}</td>
-                                    </tr>`;
-                                }).join('') || '<tr><td colspan="3" class="text-center py-4 text-gray-400">لا يوجد طلاب مسجلون.</td></tr>'}
-                            </tbody>
-                        </table>
-                    </div>
+                <div>
+                    ${typeof buildGradesTableHTML === 'function' ? buildGradesTableHTML(programKey, rec) : ''}
                 </div>
+                ` : ''}
             </div>
         `;
         showView('detailsView');
-    };
-
-    window.saveProgramModuleTables = async function (programKey, moduleId) {
-        const prog = programsData[programKey];
-        const mod = prog && (prog.modules || []).find(x => x.id === moduleId);
-        if (!mod || !_isInstructorOfModule(mod)) return;
-        if (!mod.evaluations) mod.evaluations = {};
-        if (!mod.attendance) mod.attendance = {};
-        if (!mod.grades) mod.grades = {};
-
-        const changedTraineeIds = [];
-        document.querySelectorAll('[data-mod-eval]').forEach(el => {
-            mod.evaluations[el.getAttribute('data-mod-eval')] = el.value.trim();
-        });
-        document.querySelectorAll('[data-mod-att]').forEach(el => {
-            mod.attendance[el.getAttribute('data-mod-att')] = el.value;
-        });
-        document.querySelectorAll('[data-mod-grade]').forEach(el => {
-            const name = el.getAttribute('data-mod-grade');
-            const v = el.value.trim();
-            if (v === '') delete mod.grades[name];
-            else {
-                const n = Number(v);
-                if (Number.isFinite(n)) mod.grades[name] = n;
-            }
-            if (typeof registryTrainees !== 'undefined') {
-                const tr = registryTrainees.find(t => t.nameAr === name);
-                if (tr && tr.id) changedTraineeIds.push(tr.id);
-            }
-        });
-
-        await _persistProgramModules(programKey);
-        _notifyModule('edit', programKey, mod, 'تم تحديث التقييم والحضور والدرجات', { targetTraineeIds: changedTraineeIds });
-        if (typeof showToast === 'function') showToast('تم حفظ بيانات المقرر وإرسال إشعار', 'success');
-        window.openProgramModuleView(programKey, moduleId);
     };
 
     // ── Req 8: جدول الحضور اليومي (بدون مشاركة) داخل الدفعة ──
@@ -48499,7 +48532,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         renderCourseDetailsContent(prog, course);
     };
 
-    // ── Req 9 & 10: جدول الدرجات الشامل للمقررات (صفوف = طلاب، أعمدة = مقررات، مجموع) ──
+    // ── Req 9 & 10: جدول الدرجات الشامل للدفعة (يجلب العلامة النهائية من سجل كل مقرر + يجمعها) ──
     window.renderMultiCourseGradesTableHTML = function (programKey, course) {
         const prog = programsData[programKey];
         const mods = (prog && Array.isArray(prog.modules)) ? prog.modules : [];
@@ -48509,6 +48542,17 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             const myReg = (typeof registryTrainees !== 'undefined' && currentUser.traineeId) ? registryTrainees.find(t => t.id === currentUser.traineeId) : null;
             const myName = (myReg && myReg.nameAr) || currentUser.nameAr || currentUser.name || '';
             trainees = trainees.filter(n => n === myName);
+        }
+
+        function _finalGradeFor(mod, studentName) {
+            const rec = (prog.courses || []).find(c => c.key === ('mod-' + mod.id));
+            if (rec && rec.grades && rec.grades[studentName] != null) {
+                const gObj = rec.grades[studentName];
+                if (typeof gObj === 'number') return gObj;
+                if (typeof gObj === 'object' && gObj.total != null) return Number(gObj.total);
+            }
+            if (mod.grades && mod.grades[studentName] != null) return Number(mod.grades[studentName]);
+            return NaN;
         }
 
         return `
@@ -48522,7 +48566,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <tr class="bg-slate-100 border-b">
                                 <th class="text-right p-2.5 font-bold sticky right-0 bg-slate-100 z-10 min-w-[150px]">أسماء الطلاب</th>
                                 ${mods.map(m => `<th class="text-center p-2 border-r font-bold min-w-[100px]">${_esc(m.name)}</th>`).join('')}
-                                <th class="text-center p-2.5 border-r font-bold bg-indigo-50 text-indigo-800 min-w-[90px]">المجموع</th>
+                                <th class="text-center p-2.5 border-r font-bold bg-primary/10 text-primary min-w-[90px]">المجموع</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -48530,7 +48574,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                                 let sum = 0;
                                 let hasAny = false;
                                 const cells = mods.map(m => {
-                                    const g = (m.grades && m.grades[name] != null) ? Number(m.grades[name]) : NaN;
+                                    const g = _finalGradeFor(m, name);
                                     if (Number.isFinite(g)) { sum += g; hasAny = true; }
                                     const pass = Number.isFinite(Number(m.passMark)) ? Number(m.passMark) : 60;
                                     const cls = Number.isFinite(g) ? (g >= pass ? 'text-emerald-700' : 'text-red-600') : 'text-gray-400';
@@ -48539,7 +48583,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                                 return `<tr class="border-b hover:bg-slate-50/70">
                                     <td class="p-2 font-semibold sticky right-0 bg-white z-10">${_esc(name)}</td>
                                     ${cells}
-                                    <td class="p-2 text-center border-r font-extrabold text-indigo-700 bg-indigo-50/40">${hasAny ? sum.toFixed(1).replace(/\.0$/, '') : '—'}</td>
+                                    <td class="p-2 text-center border-r font-extrabold text-primary bg-primary/5">${hasAny ? sum.toFixed(1).replace(/\.0$/, '') : '—'}</td>
                                 </tr>`;
                             }).join('') || '<tr><td colspan="' + (mods.length + 2) + '" class="text-center py-6 text-gray-400">لا توجد بيانات درجات متاحة لعرضها.</td></tr>'}
                         </tbody>
