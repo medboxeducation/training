@@ -4665,7 +4665,7 @@
                 </div>
 
                 <!-- المدرب المساعد الأول / الثاني -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div id="courseAssistTrainersRow" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-gray-700 mb-1.5">اسم المدرب المساعد الأول</label>
                         <div class="relative">
@@ -10915,7 +10915,7 @@
                     }).join('');
                     return `
                     <div class="mb-1">
-                        <button type="button" onclick="acToggleSidebarNode('${cKey.replace(/'/g, "\'")}')"
+                        <button type="button" data-node-key="${escapeHtml(cKey)}" onclick="acToggleSidebarNode(this.dataset.nodeKey)"
                             class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-primary/5 transition-colors">
                             <span class="flex items-center gap-1.5 min-w-0">
                                 <i class="ph ph-book-open text-primary/70 shrink-0"></i>
@@ -10931,7 +10931,7 @@
                 }).join('');
                 return `
                 <div class="mb-1.5">
-                    <button type="button" onclick="acToggleSidebarNode('${pKey.replace(/'/g, "\'")}')"
+                    <button type="button" data-node-key="${escapeHtml(pKey)}" onclick="acToggleSidebarNode(this.dataset.nodeKey)"
                         class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-primary/5 transition-colors">
                         <span class="flex items-center gap-2 min-w-0">
                             <i class="ph ph-folder text-primary shrink-0"></i>
@@ -10998,6 +10998,15 @@
         function acShowCourseView(c, id) {
             acMigrateCourseAttachments(c);
             acViewingCourseId = id;
+            try {
+                if (!window._acSidebarExpanded) window._acSidebarExpanded = new Set();
+                const _pName = ((programsData[c.programKey] && programsData[c.programKey].title) || c.programKey || 'بدون برنامج').trim();
+                const _cName = (c.courseName || 'مقرر بدون اسم').trim();
+                const _pKey = 'p:' + _pName;
+                const _cKey = _pKey + '|c:' + _cName;
+                window._acSidebarExpanded.add(_pKey);
+                window._acSidebarExpanded.add(_cKey);
+            } catch (_) {}
             const infoGrid = document.getElementById('acViewInfoGrid');
             if (infoGrid) infoGrid.innerHTML = acRenderCourseInfoSection(c);
             acRenderCourseContentSection(c);
@@ -11031,11 +11040,16 @@
         }
 
         function acRenderCourseContentSection(c) {
-            const chapters = c.chapters || [];
+            const chapters = Array.isArray(c && c.chapters) ? c.chapters : [];
             const container = document.getElementById('acViewOutlineContainer');
             const emptyMsg  = document.getElementById('acViewOutlineEmptyMsg');
             if (emptyMsg) emptyMsg.classList.toggle('hidden', chapters.length > 0);
-            if (container) container.innerHTML = chapters.map((ch, i) => acRenderViewChapterCard(ch, i)).join('');
+            if (container) {
+                container.innerHTML = chapters.map((ch, i) => {
+                    try { return acRenderViewChapterCard(ch || {}, i); }
+                    catch (e) { console.warn('acRenderViewChapterCard err:', e); return ''; }
+                }).join('');
+            }
         }
 
         // تبديل إظهار/إخفاء محتوى عنصر عند الضغط عليه (بطاقة فصل، بطاقة رئيسية، أو عنصر شجرة فرعي)
@@ -11263,7 +11277,10 @@
                 await acLoadCoursesFromFirestore();
                 acRenderSidebarList();
                 const savedCourse = acCoursesCache.find(c => c.id === savedId);
-                if (savedCourse) acShowCourseView(savedCourse, savedId);
+                if (savedCourse) {
+                    acShowCourseView(savedCourse, savedId);
+                    acRenderSidebarList();
+                }
                 else acShowPlaceholder();
             } catch (err) {
                 console.error('acSaveCourse error:', err);
@@ -17532,7 +17549,7 @@
                 return;
             }
             sortedPrograms.forEach(([key, program]) => {
-                const courseCount = (program.courses && program.courses.length) || 0;
+                const courseCount = (program.courses ? program.courses.filter(c => !c.isModuleRecord).length : 0);
                 const item = document.createElement('div');
                 item.className = 'sidebar-program-item glass-element p-3 rounded-xl cursor-pointer hover:border-primary/50 transition-all hover:-translate-y-0.5';
                 item.dataset.programKey = key;
@@ -17607,7 +17624,8 @@
             subTitle.innerHTML = `<span class="text-[10px] font-bold text-gray-400 uppercase tracking-wide flex items-center gap-1"><i class="ph ph-graduation-cap text-xs text-primary"></i> ${_sbMulti ? 'الدفعات المسجلة' : 'الدورات المسجلة'}</span>`;
             list.appendChild(subTitle);
 
-            if (!program.courses || program.courses.length === 0) {
+            const _realSbCourses = (program.courses || []).filter(c => !c.isModuleRecord);
+            if (_realSbCourses.length === 0) {
                 const empty = document.createElement('div');
                 empty.className = 'text-center py-6 text-gray-400 text-xs';
                 empty.innerHTML = `<i class="ph ph-folder-open text-2xl block mb-2 mx-auto text-gray-300"></i>لا توجد دورات مسجلة`;
@@ -17616,7 +17634,7 @@
                 return;
             }
 
-            let filteredCourses = program.courses || [];
+            let filteredCourses = (program.courses || []).filter(c => !c.isModuleRecord);
             // في trainer-mode: إظهار الدورات التي يشارك فيها المدرب فقط
             if (document.body.classList.contains('trainer-mode')) {
                 filteredCourses = filteredCourses.filter(c => trainerParticipatesInCourse(c));
@@ -19472,9 +19490,13 @@
                                             const _all = (Array.isArray(course.allInstructors) && course.allInstructors.length)
                                                 ? course.allInstructors
                                                 : (window.getAllModuleInstructors ? window.getAllModuleInstructors(program) : []);
-                                            if (_all.length) {
-                                                return `<div class="flex flex-wrap items-stretch gap-2">${_all.map(nm => `<div class="bg-white/70 border border-primary/15 rounded-lg px-3 py-1.5"><p class="font-bold text-xs text-gray-800">${nm}</p></div>`).join('')}</div>`;
-                                            }
+                                            return `<div class="space-y-2">
+                                                <div class="bg-primary/5 border border-primary/20 rounded-lg px-3 py-1.5 inline-block">
+                                                    <p class="text-[9px] text-primary mb-0.5 font-semibold">المشرف العام</p>
+                                                    <p class="font-bold text-sm text-gray-800">${course.mainTrainer || '—'}</p>
+                                                </div>
+                                                ${_all.length ? `<div class="flex flex-wrap items-stretch gap-2">${_all.map(nm => `<div class="bg-white/70 border border-primary/15 rounded-lg px-3 py-1.5"><p class="font-bold text-xs text-gray-800">${nm}</p></div>`).join('')}</div>` : ''}
+                                            </div>`;
                                         }
                                         return `<div class="flex flex-wrap items-stretch gap-2">
                                             <div class="bg-white/60 rounded-lg px-3 py-1.5">
@@ -19559,7 +19581,7 @@
 
                 ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `
                 <!-- بطاقة المقررات داخل عرض الدفعة (بنفس طريقة عرضها في البرنامج) -->
-                ${window.renderProgramModulesCardHTML ? window.renderProgramModulesCardHTML(programKey, program) : ''}
+                ${window.renderProgramModulesCardHTML ? window.renderProgramModulesCardHTML(programKey, program, course.key) : ''}
 
                 <!-- جدول الحضور اليومي (بدون مشاركة) — عرض كامل (مخفي بالكامل عن المتدرب) -->
                 <div class="staff-only">
@@ -20126,7 +20148,13 @@
                 const _sLbl = document.getElementById('courseStartDateLabel');
                 if (_sLbl) _sLbl.innerHTML = `${_isMultiC ? 'تاريخ بداية الدفعة' : 'تاريخ بداية الدورة'} <span class="text-red-500">*</span>`;
                 const _tLbl = document.getElementById('courseMainTrainerLabel');
-                if (_tLbl) _tLbl.innerHTML = `${_isMultiC ? 'أسماء المدرسين (المدرس الرئيسي)' : 'اسم المدرب الأساسي'} <span class="text-red-500">*</span>`;
+                if (_tLbl) _tLbl.innerHTML = `${_isMultiC ? 'المشرف العام' : 'اسم المدرب الأساسي'} <span class="text-red-500">*</span>`;
+                const _assistRowE = document.getElementById('courseAssistTrainersRow');
+                if (_assistRowE) _assistRowE.classList.toggle('hidden', !!_isMultiC);
+                if (courseMainTrainerInput) {
+                    courseMainTrainerInput.placeholder = _isMultiC ? 'اضغط لاختيار المشرف العام من السجل' : 'اضغط لاختيار المدرب من السجل';
+                    courseMainTrainerInput.setAttribute('onclick', `openCourseTrainerChoiceModal('courseMainTrainerInput', '${_isMultiC ? 'المشرف العام' : 'المدرب الأساسي'}')`);
+                }
                 if (window.renderCourseHolidaysEditor) window.renderCourseHolidaysEditor(course.holidays || []);
                 courseCodeInput.value = course.code || '';
                 courseStartDateInput.value = course.startDate || '';
@@ -20146,7 +20174,13 @@
                 const _sLbl = document.getElementById('courseStartDateLabel');
                 if (_sLbl) _sLbl.innerHTML = `${_isMultiC ? 'تاريخ بداية الدفعة' : 'تاريخ بداية الدورة'} <span class="text-red-500">*</span>`;
                 const _tLbl = document.getElementById('courseMainTrainerLabel');
-                if (_tLbl) _tLbl.innerHTML = `${_isMultiC ? 'أسماء المدرسين (تُختار تلقائياً من المقررات)' : 'اسم المدرب الأساسي'} <span class="text-red-500">*</span>`;
+                if (_tLbl) _tLbl.innerHTML = `${_isMultiC ? 'المشرف العام' : 'اسم المدرب الأساسي'} <span class="text-red-500">*</span>`;
+                const _assistRowA = document.getElementById('courseAssistTrainersRow');
+                if (_assistRowA) _assistRowA.classList.toggle('hidden', !!_isMultiC);
+                if (courseMainTrainerInput) {
+                    courseMainTrainerInput.placeholder = _isMultiC ? 'اضغط لاختيار المشرف العام من السجل' : 'اضغط لاختيار المدرب من السجل';
+                    courseMainTrainerInput.setAttribute('onclick', `openCourseTrainerChoiceModal('courseMainTrainerInput', '${_isMultiC ? 'المشرف العام' : 'المدرب الأساسي'}')`);
+                }
                 if (window.renderCourseHolidaysEditor) window.renderCourseHolidaysEditor([]);
                 courseCodeInput.value = '';
                 courseStartDateInput.value = '';
@@ -20155,9 +20189,9 @@
                 populateCourseDaysOptions([]);
                 courseWhatsappGroupInput.value = '';
                 const _modTrainers = (window.getAllModuleInstructors) ? window.getAllModuleInstructors(program) : [];
-                courseMainTrainerInput.value = _modTrainers[0] || '';
-                courseAssistTrainer1Input.value = _modTrainers[1] || '';
-                courseAssistTrainer2Input.value = _modTrainers[2] || '';
+                courseMainTrainerInput.value = '';
+                courseAssistTrainer1Input.value = '';
+                courseAssistTrainer2Input.value = '';
                 window._mbxBatchAllInstructors = _modTrainers;
                 courseInstitutionInput.value = '';
             }
@@ -48083,7 +48117,8 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     };
 
     // ── Stacked Course Cards (harmonized app theme colors) ──
-    window.renderProgramModulesCardHTML = function (programKey, program) {
+    window.renderProgramModulesCardHTML = function (programKey, program, batchKey) {
+        const _bkArg = batchKey ? `, '${_esc(batchKey)}'` : '';
         const mods = Array.isArray(program.modules) ? program.modules : [];
         const canAdd = _canManagePrograms('add');
         const canEdit = _canManagePrograms('edit');
@@ -48106,7 +48141,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         const instText = instList.length ? instList.join('، ') : 'لم يُحدَّد مدرّس';
                         const yrSem = [m.year, m.semester ? ('الفصل ' + m.semester) : ''].filter(Boolean).join(' • ');
                         return `
-                        <div class="glass-panel p-4 rounded-xl border border-primary/15 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between gap-3" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')">
+                        <div class="glass-panel p-4 rounded-xl border border-primary/15 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between gap-3" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})">
                             <div class="space-y-1 min-w-0">
                                 <p class="font-bold text-sm text-gray-900 truncate flex items-center gap-1.5 flex-wrap">
                                     <i class="ph ph-book-open text-primary"></i> ${_esc(m.name)}
@@ -48118,7 +48153,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                                 ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
                                 ${canDel ? `<button type="button" title="حذف المقرر" onclick="window.deleteProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-sm"></i></button>` : ''}
-                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"><i class="ph ph-caret-left text-sm"></i></button>
+                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})" class="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"><i class="ph ph-caret-left text-sm"></i></button>
                             </div>
                         </div>`;
                     }).join('')}
@@ -48336,28 +48371,31 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         _notifyModule('edit', programKey, mod, `تم ربط المقرر الدراسي "${courseName || mod.name}" في الموسوعة الأكاديمية`);
     };
 
-    // ── Hidden synced module course record so native Attendance/Assessment/Grades tables work 100%! ──
-    function _ensureModuleCourseRecord(programKey, mod) {
+    // ── Hidden synced module course record ISOLATED PER BATCH: key = mod-<batchKey>-<moduleId> ──
+    function _ensureModuleCourseRecord(programKey, mod, batchKey) {
         const prog = programsData[programKey];
         if (!prog) return null;
         if (!Array.isArray(prog.courses)) prog.courses = [];
-        const key = 'mod-' + mod.id;
+        const realBatches = prog.courses.filter(c => !c.isModuleRecord);
+        const refBatch = batchKey
+            ? (realBatches.find(c => c.key === batchKey) || realBatches[0] || null)
+            : (realBatches[0] || null);
+        const effectiveBatchKey = refBatch ? refBatch.key : 'default';
+        const key = 'mod-' + effectiveBatchKey + '-' + mod.id;
         let rec = prog.courses.find(c => c.key === key);
-        const batchTrainees = Array.from(new Set(
-            prog.courses.filter(c => !c.isModuleRecord).flatMap(c => c.traineesList || []).filter(Boolean)
-        ));
-        const refBatch = prog.courses.find(c => !c.isModuleRecord) || {};
+        const batchTrainees = refBatch && Array.isArray(refBatch.traineesList) ? [...refBatch.traineesList] : [];
         if (!rec) {
             rec = {
                 key: key,
                 code: mod.name,
                 isModuleRecord: true,
                 moduleId: mod.id,
-                startDate: refBatch.startDate || '',
-                sessions: refBatch.sessions || 8,
-                hours: refBatch.hours || 16,
-                days: Array.isArray(refBatch.days) && refBatch.days.length ? refBatch.days : ['sunday', 'tuesday'],
-                holidays: Array.isArray(refBatch.holidays) ? refBatch.holidays : [],
+                batchKey: effectiveBatchKey,
+                startDate: (refBatch && refBatch.startDate) || '',
+                sessions: (refBatch && refBatch.sessions) || 8,
+                hours: (refBatch && refBatch.hours) || 16,
+                days: (refBatch && Array.isArray(refBatch.days) && refBatch.days.length) ? [...refBatch.days] : ['sunday', 'tuesday'],
+                holidays: (refBatch && Array.isArray(refBatch.holidays)) ? [...refBatch.holidays] : [],
                 traineesList: batchTrainees,
                 traineesCount: batchTrainees.length,
                 attendance: {},
@@ -48369,27 +48407,32 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 db.collection('programs').doc(programKey).collection('courses').doc(key).set(rec, { merge: true }).catch(() => {});
             }
         } else {
-            // Sync trainees from batches so new students always appear inside the module
-            const merged = Array.from(new Set([...(rec.traineesList || []), ...batchTrainees]));
-            rec.traineesList = merged;
-            rec.traineesCount = merged.length;
+            // Keep strictly ONLY this batch's trainees synced
+            rec.traineesList = batchTrainees;
+            rec.traineesCount = batchTrainees.length;
         }
         return rec;
     }
 
     // ── Course Content View (using NATIVE Attendance, Assessment Setup & Grades tables!) ──
-    window.openProgramModuleView = function (programKey, moduleId) {
+    window.openProgramModuleView = function (programKey, moduleId, batchKey) {
         const prog = programsData[programKey];
         if (!prog) return;
         const mod = (prog.modules || []).find(x => x.id === moduleId);
         if (!mod) return;
+
+        const realBatches = (prog.courses || []).filter(c => !c.isModuleRecord);
+        const activeBatch = batchKey
+            ? (realBatches.find(c => c.key === batchKey) || realBatches[0] || null)
+            : (realBatches[0] || null);
+        const activeBatchKey = activeBatch ? activeBatch.key : 'default';
 
         const instList = _formatInstructorsList(mod);
         const instText = instList.length ? instList.join('، ') : 'لم يُحدَّد';
         const totalMark = Number.isFinite(Number(mod.totalMark)) ? Number(mod.totalMark) : 100;
         const passMark = Number.isFinite(Number(mod.passMark)) ? Number(mod.passMark) : 60;
         const canEdit = _isInstructorOfModule(mod);
-        const rec = _ensureModuleCourseRecord(programKey, mod);
+        const rec = _ensureModuleCourseRecord(programKey, mod, activeBatchKey);
 
         const linkedAc = (mod.academicCourseId && typeof acCoursesCache !== 'undefined' && Array.isArray(acCoursesCache))
             ? acCoursesCache.find(c => c.id === mod.academicCourseId)
@@ -48436,7 +48479,10 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             ${canEdit ? `<button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
                                 <i class="ph ph-book-open"></i> إضافة مقرر دراسي
                             </button>` : ''}
-                            <button type="button" onclick="showProgramDetails('${programKey}')" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1">
+                            ${realBatches.length > 0 ? `<select onchange="window.openProgramModuleView('${programKey}','${_esc(mod.id)}',this.value)" class="px-2.5 py-1.5 rounded-xl border border-primary/30 bg-white text-xs font-bold text-primary">
+                                ${realBatches.map(b => `<option value="${_esc(b.key)}" ${b.key === activeBatchKey ? 'selected' : ''}>الدفعة: ${_esc(b.code || b.key)}</option>`).join('')}
+                            </select>` : ''}
+                            <button type="button" onclick="${activeBatch ? `showCourseDetails('${programKey}','${_esc(activeBatch.key)}')` : `showProgramDetails('${programKey}')`}" class="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1">
                                 <i class="ph ph-arrow-right"></i> رجوع
                             </button>
                         </div>
@@ -48545,13 +48591,13 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         }
 
         function _finalGradeFor(mod, studentName) {
-            const rec = (prog.courses || []).find(c => c.key === ('mod-' + mod.id));
+            const batchRecKey = 'mod-' + course.key + '-' + mod.id;
+            const rec = (prog.courses || []).find(c => c.key === batchRecKey);
             if (rec && rec.grades && rec.grades[studentName] != null) {
                 const gObj = rec.grades[studentName];
                 if (typeof gObj === 'number') return gObj;
                 if (typeof gObj === 'object' && gObj.total != null) return Number(gObj.total);
             }
-            if (mod.grades && mod.grades[studentName] != null) return Number(mod.grades[studentName]);
             return NaN;
         }
 
