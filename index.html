@@ -6709,29 +6709,7 @@
         }
 
         (function _initNavCompactOnScroll() {
-            const lastTop = new WeakMap();
-            const IGNORE = '#chatMessagesArea, #liveChatMessagesList';
-            document.addEventListener('scroll', function (e) {
-                const t = e.target;
-                if (!(t instanceof Element)) return;
-                if (window.innerWidth >= 1024) { if (_navCompact) _setNavCompact(false, true); return; }
-                const area = document.getElementById('mainContentArea');
-                if (!area || !area.contains(t) && t !== area) return;
-                if (t.matches(IGNORE) || t.closest(IGNORE)) return;
-                const top = t.scrollTop;
-                const prev = lastTop.has(t) ? lastTop.get(t) : top;
-                lastTop.set(t, top);
-                _navLastScroller = t;
-                if (Date.now() - _navLastToggle < 560) return;   // تجاهل ارتدادات التخطيط أثناء الحركة
-                const delta = top - prev;
-                if (top <= 4) { if (_navCompact) _setNavCompact(false); }
-                else if (delta > 10 && !_navCompact) _setNavCompact(true);   // تمرير للأعلى (سحب الإصبع للأعلى)
-                else if (delta < -10 && _navCompact) _setNavCompact(false);  // رجوع للأسفل
-            }, true);
-
-            window.addEventListener('resize', function () {
-                if (window.innerWidth >= 1024 && _navCompact) _setNavCompact(false, true);
-            });
+            // تم إلغاء تصغير شريط الأدوات عند التمرير لتحسين سلاسة الأداء ومنع التأرجح والبطء على الموبايل
             document.addEventListener('DOMContentLoaded', _updateNavUserInitials);
         })();
 
@@ -20428,7 +20406,7 @@
 
             const modal = document.createElement('div');
             modal.id = 'courseTrainerSearchModal';
-            modal.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm';
+            modal.className = 'fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm';
             modal.onclick = function(e) { if (e.target === this) closeCourseTrainerSearchModal(); };
             modal.innerHTML = `
                 <div class="glass-panel bg-white/95 w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl shadow-2xl" onclick="event.stopPropagation()">
