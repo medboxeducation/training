@@ -1903,6 +1903,24 @@
                     <h2 class="text-2xl font-bold text-gray-800">لوحة المتابعة الرئيسية</h2>
                 </div>
 
+                <!-- بطاقة المحاضرات النشطة الآن (تحديث حيّ كل ثانية مع عدّاد تنازلي) -->
+                <div id="mbxActiveLecturesCard" class="glass-element rounded-2xl p-4 mb-6 border border-primary/20 shadow-sm">
+                    <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                        <h3 class="font-bold text-sm md:text-base text-primary flex items-center gap-2">
+                            <span class="relative flex h-2.5 w-2.5">
+                                <span id="mbxLivePulsePing" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                <span id="mbxLivePulseDot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-gray-300"></span>
+                            </span>
+                            المحاضرات النشطة الآن
+                            <span id="mbxActiveLecturesCount" class="text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">0</span>
+                        </h3>
+                        <span id="mbxActiveLecturesClock" class="text-[11px] font-mono text-gray-500" dir="ltr"></span>
+                    </div>
+                    <div id="mbxActiveLecturesBody" class="max-h-[340px] overflow-y-auto space-y-2.5">
+                        <p class="text-xs text-gray-400 py-3 text-center">جاري فحص جدول المحاضرات الأسبوعي...</p>
+                    </div>
+                </div>
+
                 <!-- صف البطاقات الإحصائية -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-6">
                     <!-- بطاقة: عدد البرامج -->
@@ -19556,6 +19574,9 @@
 
                 </div>
                 <!-- /الصف العلوي -->
+
+                <!-- برنامج الدوام — جدول المحاضرات الأسبوعي -->
+                ${window.renderWeeklyScheduleHTML ? window.renderWeeklyScheduleHTML(programKey, course) : ''}
 
                 ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `
                 <!-- بطاقة المقررات داخل عرض الدفعة (بنفس طريقة عرضها في البرنامج) -->
@@ -43212,6 +43233,15 @@ function _shouldShowNotif(data, userRole, cu) {
     // البرامج والدورات — تظهر للأدمن والمدربين دائماً، وللمتدرب فقط إن كان
     // مسجَّلاً فعلياً في نفس البرنامج المرتبط بالإشعار (لا يرى متدرب برنامج A
     // إشعارات دورة من برنامج B غير مسجَّل به)
+    if (type === 'schedule') {
+        if (userRole === 'admin' && !(cu && cu.isRestrictedSubUser)) return true;
+        if (cu && cu.permissions) {
+            const p = cu.permissions;
+            if (p.viewPrograms || p.addProgram || p.editProgram || p.deleteProgram || p.viewCourses || p.addCourse || p.editCourse || p.deleteCourse) return true;
+        }
+        if (userRole === 'trainee') return _isTraineeInProgram(cu, programKey);
+        return false;
+    }
     if (type === 'programModule') {
         if (userRole === 'admin' && !(cu && cu.isRestrictedSubUser)) return true;
         if (cu && cu.permissions) {
@@ -43242,7 +43272,8 @@ function _defaultIcon(type) {
         call    : 'ph-phone',
         feature : 'ph-sparkle',
         exam    : 'ph-exam',
-        batch   : 'ph-stack'
+        batch   : 'ph-stack',
+        schedule: 'ph-calendar-dots'
     };
     return icons[type] || 'ph-bell';
 }
@@ -48964,6 +48995,456 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
 
     document.addEventListener('touchend', _finishSwipe, { passive: true });
     document.addEventListener('touchcancel', _finishSwipe, { passive: true });
+})();
+</script>
+
+
+<!-- ══════════════════════════════════════════════════════════════════
+     نظام جدول المحاضرات الأسبوعي + تنبيهات البداية/النهاية + بطاقة المحاضرات النشطة
+     ══════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+    'use strict';
+
+    const DAY_AR = {
+        sunday: 'الأحد', monday: 'الاثنين', tuesday: 'الثلاثاء',
+        wednesday: 'الأربعاء', thursday: 'الخميس', friday: 'الجمعة', saturday: 'السبت'
+    };
+    const JS_DAY_TO_KEY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+    function _esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function _uid(p) {
+        return (p || 'slot') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function _actorName() {
+        const cu = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
+        return (cu && (cu.fullName || cu.displayName || cu.nameAr || cu.name || cu.email)) || 'مستخدم';
+    }
+
+    function _canEditSchedule(course) {
+        if (typeof currentUser === 'undefined' || !currentUser) return false;
+        if (currentUser.role === 'admin' && !currentUser.isRestrictedSubUser) return true;
+        if (typeof hasPermission === 'function' && hasPermission('editCourse')) return true;
+        const myName = String(currentUser.name || currentUser.displayName || currentUser.nameAr || '').trim();
+        if (myName && course && course.mainTrainer && course.mainTrainer.includes(myName)) return true;
+        return false;
+    }
+
+    function _ensureScheduleObj(course) {
+        if (!course.weeklySchedule || typeof course.weeklySchedule !== 'object') {
+            course.weeklySchedule = {
+                slots: [
+                    { id: 's1', start: '09:00', end: '10:30' },
+                    { id: 's2', start: '10:45', end: '12:15' }
+                ],
+                cells: {}
+            };
+        }
+        if (!Array.isArray(course.weeklySchedule.slots)) course.weeklySchedule.slots = [];
+        if (!course.weeklySchedule.cells || typeof course.weeklySchedule.cells !== 'object') course.weeklySchedule.cells = {};
+        return course.weeklySchedule;
+    }
+
+    function _timeToMin(hhmm) {
+        if (!hhmm || !hhmm.includes(':')) return -1;
+        const parts = hhmm.split(':');
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return -1;
+        return h * 60 + m;
+    }
+
+    function _fmtCountdown(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+    }
+
+    function _collectAllInstructorsForNotify(program, course) {
+        const names = new Set();
+        if (course && course.mainTrainer) names.add(course.mainTrainer);
+        if (program && Array.isArray(program.modules)) {
+            program.modules.forEach(m => {
+                if (Array.isArray(m.instructors)) m.instructors.forEach(x => { if (x && x.name) names.add(x.name); });
+                if (m.instructorName) names.add(m.instructorName);
+            });
+        }
+        return Array.from(names).filter(Boolean);
+    }
+
+    function _notifySchedule(action, programKey, course, title, body, extraTrainerNames) {
+        if (typeof addNotification !== 'function') return;
+        const program = (typeof programsData !== 'undefined' && programsData[programKey]) || {};
+        const trNames = Array.isArray(extraTrainerNames) && extraTrainerNames.length
+            ? extraTrainerNames
+            : _collectAllInstructorsForNotify(program, course);
+        const traineeIds = [];
+        if (typeof registryTrainees !== 'undefined' && Array.isArray(registryTrainees) && course && Array.isArray(course.traineesList)) {
+            course.traineesList.forEach(nm => {
+                const t = registryTrainees.find(x => x.nameAr === nm);
+                if (t && t.id) traineeIds.push(t.id);
+            });
+        }
+        const payload = {
+            type: 'schedule',
+            action: action,
+            title: title,
+            body: body,
+            icon: 'ph-calendar-dots',
+            programKey: programKey,
+            courseKey: (course && course.key) || null
+        };
+        if (trNames.length) payload.targetTrainerNames = trNames;
+        if (traineeIds.length) payload.targetTraineeIds = traineeIds;
+        try { addNotification(payload); } catch (e) { console.warn('notifySchedule err:', e); }
+    }
+
+    async function _saveScheduleToFirestore(programKey, course, actionLabel) {
+        if (typeof db !== 'undefined' && db) {
+            try {
+                await db.collection('programs').doc(programKey).collection('courses').doc(course.key)
+                    .set({ weeklySchedule: course.weeklySchedule }, { merge: true });
+            } catch (e) {
+                console.warn('saveSchedule error:', e);
+            }
+        }
+        const prog = programsData[programKey] || {};
+        const bCode = course.code || course.key;
+        _notifySchedule(
+            'edit',
+            programKey,
+            course,
+            `📅 ${actionLabel} — ${bCode}`,
+            `قام ${_actorName()} ب${actionLabel} للدفعة/الدورة "${bCode}" ضمن "${prog.title || programKey}"`
+        );
+        if (typeof showToast === 'function') showToast('تم حفظ جدول المحاضرات وإرسال إشعار للجميع', 'success');
+        window.renderActiveLecturesCard && window.renderActiveLecturesCard();
+    }
+
+    // ── Render Weekly Lecture Schedule inside Course/Batch details ──
+    window.renderWeeklyScheduleHTML = function (programKey, course) {
+        if (!course || course.isModuleRecord) return '';
+        const prog = (typeof programsData !== 'undefined' && programsData[programKey]) || {};
+        const sched = _ensureScheduleObj(course);
+        const days = Array.isArray(course.days) && course.days.length ? course.days : ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday'];
+        const mods = Array.isArray(prog.modules) ? prog.modules : [];
+        const canEdit = _canEditSchedule(course);
+        const escPk = _esc(programKey);
+        const escCk = _esc(course.key);
+
+        const headerCols = sched.slots.map(sl => `
+            <th class="text-center px-2 py-2 border-r border-gray-200 min-w-[155px] align-top">
+                <div class="flex flex-col items-center gap-1">
+                    ${canEdit ? `
+                    <div class="flex items-center gap-1" dir="ltr">
+                        <input type="time" value="${_esc(sl.start)}" onchange="window.schedUpdateSlotTime('${escPk}','${escCk}','${_esc(sl.id)}','start',this.value)" class="px-1 py-0.5 rounded border border-gray-300 text-[10px] bg-white">
+                        <span class="text-gray-400">–</span>
+                        <input type="time" value="${_esc(sl.end)}" onchange="window.schedUpdateSlotTime('${escPk}','${escCk}','${_esc(sl.id)}','end',this.value)" class="px-1 py-0.5 rounded border border-gray-300 text-[10px] bg-white">
+                    </div>
+                    <button type="button" onclick="window.schedRemoveSlot('${escPk}','${escCk}','${_esc(sl.id)}')" class="text-[10px] text-red-500 hover:underline flex items-center gap-0.5"><i class="ph ph-trash"></i> حذف الوقت</button>
+                    ` : `<span class="font-mono text-xs font-bold text-primary" dir="ltr">${_esc(sl.start)} – ${_esc(sl.end)}</span>`}
+                </div>
+            </th>
+        `).join('');
+
+        const rowsHtml = days.map(dayKey => {
+            const dName = DAY_AR[dayKey] || dayKey;
+            const tds = sched.slots.map(sl => {
+                const cKey = dayKey + '||' + sl.id;
+                const cell = sched.cells[cKey] || {};
+                const instTxt = cell.instructorText || '';
+                if (canEdit) {
+                    const opts = mods.map(m => {
+                        const mInst = window.getModuleInstructorsText ? window.getModuleInstructorsText(m) : (((m.instructorTitle ? m.instructorTitle + ' ' : '') + (m.instructorName || '')).trim());
+                        const sel = (cell.moduleId && cell.moduleId === m.id) || (!cell.moduleId && cell.courseName === m.name);
+                        return `<option value="${_esc(m.id)}" data-name="${_esc(m.name)}" data-inst="${_esc(mInst)}" ${sel ? 'selected' : ''}>${_esc(m.name)}</option>`;
+                    }).join('');
+                    return `
+                        <td class="p-2 border-r border-gray-200 align-top">
+                            ${mods.length > 0 ? `
+                            <select onchange="window.schedSetCellFromModule('${escPk}','${escCk}','${cKey}',this)" class="w-full px-2 py-1 rounded-lg border border-gray-300 bg-white text-[11px] font-semibold text-gray-800">
+                                <option value="">— فارغ —</option>
+                                ${opts}
+                            </select>` : `
+                            <input type="text" value="${_esc(cell.courseName || '')}" placeholder="اسم المقرر/المحاضرة"
+                                onchange="window.schedSetCellManual('${escPk}','${escCk}','${cKey}',this.value)"
+                                class="w-full px-2 py-1 rounded-lg border border-gray-300 bg-white text-[11px]">`}
+                            ${instTxt ? `<p class="mt-1 text-[10px] text-primary font-semibold flex items-center gap-1"><i class="ph ph-chalkboard-teacher"></i> ${_esc(instTxt)}</p>` : ''}
+                        </td>
+                    `;
+                }
+                return `
+                    <td class="p-2 border-r border-gray-200 text-center align-middle">
+                        ${cell.courseName ? `
+                            <div class="text-xs font-bold text-gray-800">${_esc(cell.courseName)}</div>
+                            ${instTxt ? `<div class="text-[10px] text-primary mt-0.5">${_esc(instTxt)}</div>` : ''}
+                        ` : '<span class="text-gray-300 text-xs">—</span>'}
+                    </td>
+                `;
+            }).join('');
+            return `<tr class="border-b border-gray-100 hover:bg-slate-50/60">
+                <td class="px-3 py-2.5 font-bold text-xs text-gray-800 sticky right-0 bg-white z-10 whitespace-nowrap">${_esc(dName)}</td>
+                ${tds}
+            </tr>`;
+        }).join('');
+
+        return `
+            <div class="glass-element rounded-xl p-5">
+                <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                        <i class="ph ph-calendar-dots"></i> جدول المحاضرات الأسبوعي
+                    </h3>
+                    ${canEdit ? `
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold flex items-center gap-1">
+                            <i class="ph ph-plus"></i> إضافة وقت محاضرة
+                        </button>
+                        <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
+                            <i class="ph ph-floppy-disk"></i> حفظ وإرسال إشعار
+                        </button>
+                    </div>` : ''}
+                </div>
+                <div class="overflow-x-auto bg-white rounded-xl border border-gray-200">
+                    <table class="w-full text-xs border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 border-b border-gray-200">
+                                <th class="text-right px-3 py-2.5 font-bold text-gray-700 sticky right-0 bg-slate-100 z-10 min-w-[110px]">أيام الدوام</th>
+                                ${headerCols || '<th class="p-3 text-gray-400 font-normal">لا توجد أوقات محاضرات مضافة</th>'}
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    };
+
+    window.schedAddSlot = function (pk, ck) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        const sched = _ensureScheduleObj(course);
+        sched.slots.push({ id: _uid('slot'), start: '12:30', end: '14:00' });
+        renderCourseDetailsContent(prog, course);
+    };
+
+    window.schedRemoveSlot = function (pk, ck, slotId) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        const sched = _ensureScheduleObj(course);
+        if (!confirm('حذف عمود وقت المحاضرة هذا؟')) return;
+        sched.slots = sched.slots.filter(s => s.id !== slotId);
+        Object.keys(sched.cells).forEach(k => { if (k.endsWith('||' + slotId)) delete sched.cells[k]; });
+        renderCourseDetailsContent(prog, course);
+    };
+
+    window.schedUpdateSlotTime = function (pk, ck, slotId, field, val) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        const sl = _ensureScheduleObj(course).slots.find(s => s.id === slotId);
+        if (sl) sl[field] = val;
+    };
+
+    window.schedSetCellFromModule = function (pk, ck, cellKey, selEl) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        const sched = _ensureScheduleObj(course);
+        const mid = selEl.value;
+        if (!mid) {
+            delete sched.cells[cellKey];
+        } else {
+            const opt = selEl.options[selEl.selectedIndex];
+            sched.cells[cellKey] = {
+                moduleId: mid,
+                courseName: (opt && opt.getAttribute('data-name')) || '',
+                instructorText: (opt && opt.getAttribute('data-inst')) || ''
+            };
+        }
+        renderCourseDetailsContent(prog, course);
+    };
+
+    window.schedSetCellManual = function (pk, ck, cellKey, val) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        const sched = _ensureScheduleObj(course);
+        const v = (val || '').trim();
+        if (!v) delete sched.cells[cellKey];
+        else sched.cells[cellKey] = { moduleId: null, courseName: v, instructorText: course.mainTrainer || '' };
+    };
+
+    window.schedSaveNow = function (pk, ck) {
+        const prog = programsData[pk];
+        const course = prog && (prog.courses || []).find(c => c.key === ck);
+        if (!course) return;
+        _saveScheduleToFirestore(pk, course, 'تحديث جدول المحاضرات الأسبوعي');
+    };
+
+    // ── Navigation helpers from Active Lectures Card (respects permissions) ──
+    window.mbxJumpToInstructor = async function (instText) {
+        if (!instText) return;
+        if (typeof showTrainersRegistry === 'function') {
+            await showTrainersRegistry();
+            if (typeof registryTrainers !== 'undefined' && Array.isArray(registryTrainers)) {
+                const match = registryTrainers.find(t => {
+                    const nm = (t.nameAr || t.name || '').trim();
+                    return nm && (instText.includes(nm) || nm.includes(instText));
+                });
+                if (match && typeof showTrainerDetail === 'function') showTrainerDetail(match.id);
+            }
+        }
+    };
+
+    window.mbxJumpToModule = function (pk, moduleId, ck) {
+        if (moduleId && typeof window.openProgramModuleView === 'function') {
+            window.openProgramModuleView(pk, moduleId, ck);
+        } else if (typeof showCourseDetails === 'function') {
+            showCourseDetails(pk, ck);
+        }
+    };
+
+    // ── Scan all programs & batches for active lectures right now + next lecture alerts ──
+    function _getActiveLecturesNow() {
+        const now = new Date();
+        const dayKey = JS_DAY_TO_KEY[now.getDay()];
+        const curSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const curMin = now.getHours() * 60 + now.getMinutes();
+        const active = [];
+        const dateStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+        if (typeof programsData === 'undefined' || !programsData) return { active, now, dayKey, curMin, dateStr };
+
+        Object.keys(programsData).forEach(pk => {
+            const prog = programsData[pk];
+            if (!prog || !Array.isArray(prog.courses)) return;
+            prog.courses.filter(c => !c.isModuleRecord).forEach(course => {
+                const sched = course.weeklySchedule;
+                if (!sched || !Array.isArray(sched.slots) || !sched.cells) return;
+                if (Array.isArray(course.days) && course.days.length && !course.days.includes(dayKey)) return;
+                if (Array.isArray(course.holidays) && course.holidays.some(h => h && h.date === dateStr)) return;
+
+                sched.slots.forEach(sl => {
+                    const startMin = _timeToMin(sl.start);
+                    const endMin = _timeToMin(sl.end);
+                    if (startMin < 0 || endMin <= startMin) return;
+                    const cell = sched.cells[dayKey + '||' + sl.id];
+                    if (!cell || !cell.courseName) return;
+
+                    const startSec = startMin * 60;
+                    const endSec = endMin * 60;
+
+                    if (curSec >= startSec && curSec < endSec) {
+                        active.push({
+                            pk, programTitle: prog.title || pk,
+                            ck: course.key, batchCode: course.code || course.key,
+                            supervisor: course.mainTrainer || '',
+                            slotId: sl.id, start: sl.start, end: sl.end,
+                            moduleId: cell.moduleId || null,
+                            courseName: cell.courseName,
+                            instructorText: cell.instructorText || course.mainTrainer || '',
+                            remainingSec: endSec - curSec
+                        });
+                    }
+
+                    // Trigger Start / End notifications once per day per slot
+                    if (curMin === startMin || curMin === endMin) {
+                        const kind = curMin === startMin ? 'start' : 'end';
+                        const lsKey = `mbx_sched_alert_${course.key}_${dateStr}_${sl.id}_${kind}`;
+                        try {
+                            if (!localStorage.getItem(lsKey)) {
+                                localStorage.setItem(lsKey, '1');
+                                const targetInstructors = [];
+                                if (cell.instructorText) targetInstructors.push(cell.instructorText);
+                                if (course.mainTrainer) targetInstructors.push(course.mainTrainer);
+                                _notifySchedule(
+                                    kind, pk, course,
+                                    kind === 'start' ? `🟢 بدأت محاضرة: ${cell.courseName}` : `🔴 انتهت محاضرة: ${cell.courseName}`,
+                                    `${kind === 'start' ? 'بدأت الآن' : 'انتهت الآن'} محاضرة "${cell.courseName}" (${prog.title || pk} · ${course.code || course.key}) — ${sl.start} إلى ${sl.end}`,
+                                    targetInstructors
+                                );
+                            }
+                        } catch (_) {}
+                    }
+                });
+            });
+        });
+
+        return { active, now, dayKey, curMin, dateStr };
+    }
+
+    window.renderActiveLecturesCard = function () {
+        const body = document.getElementById('mbxActiveLecturesBody');
+        const cntEl = document.getElementById('mbxActiveLecturesCount');
+        const clockEl = document.getElementById('mbxActiveLecturesClock');
+        const ping = document.getElementById('mbxLivePulsePing');
+        const dot = document.getElementById('mbxLivePulseDot');
+        if (!body) return;
+
+        const { active, now } = _getActiveLecturesNow();
+        if (clockEl) {
+            clockEl.textContent = now.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        }
+        if (cntEl) cntEl.textContent = String(active.length);
+        if (ping && dot) {
+            ping.classList.toggle('hidden', active.length === 0);
+            dot.className = `relative inline-flex rounded-full h-2.5 w-2.5 ${active.length > 0 ? 'bg-emerald-500' : 'bg-gray-300'}`;
+        }
+
+        if (!active.length) {
+            body.innerHTML = `<div class="text-center py-4 text-xs text-gray-400">
+                <i class="ph ph-clock text-2xl text-gray-300 block mb-1"></i>
+                لا توجد محاضرات نشطة في الوقت الحالي.
+            </div>`;
+            return;
+        }
+
+        body.innerHTML = active.map(item => `
+            <div class="glass-panel rounded-xl p-3.5 border border-emerald-200/80 bg-emerald-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <div class="flex items-center flex-wrap gap-1.5 text-sm">
+                        <button type="button" onclick="window.mbxJumpToModule('${_esc(item.pk)}','${_esc(item.moduleId || '')}','${_esc(item.ck)}')" class="font-extrabold text-primary hover:underline text-right">
+                            ${_esc(item.courseName)}
+                        </button>
+                        <span class="text-xs text-gray-500">
+                            (<button type="button" onclick="showProgramDetails('${_esc(item.pk)}')" class="hover:text-primary hover:underline font-semibold">${_esc(item.programTitle)}</button>
+                            · <button type="button" onclick="showCourseDetails('${_esc(item.pk)}','${_esc(item.ck)}')" class="hover:text-primary hover:underline font-mono font-bold">${_esc(item.batchCode)}</button>)
+                        </span>
+                    </div>
+                    <div class="text-xs text-gray-600 flex items-center gap-1.5 flex-wrap">
+                        <i class="ph ph-chalkboard-teacher text-primary"></i>
+                        <button type="button" onclick="window.mbxJumpToInstructor('${_esc(item.instructorText)}')" class="hover:text-primary hover:underline font-semibold">
+                            ${_esc(item.instructorText || '—')}
+                        </button>
+                        <span class="text-gray-400 mx-1">•</span>
+                        <span class="font-mono text-[11px] text-gray-500" dir="ltr">${_esc(item.start)} – ${_esc(item.end)}</span>
+                    </div>
+                </div>
+                <div class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-mono text-xs font-bold shadow-sm" dir="ltr">
+                    <i class="ph ph-timer text-sm"></i>
+                    <span>${_fmtCountdown(item.remainingSec)}</span>
+                </div>
+            </div>
+        `).join('');
+    };
+
+    // Update live countdown & check start/end alerts every second
+    setInterval(() => {
+        try { window.renderActiveLecturesCard(); } catch (_) {}
+    }, 1000);
+    document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => { try { window.renderActiveLecturesCard(); } catch (_) {} }, 1200);
+    });
 })();
 </script>
 
