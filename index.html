@@ -48523,7 +48523,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const actionsBar = document.getElementById('detailsHeaderActions');
         if (actionsBar) {
             actionsBar.innerHTML = canEdit ? `
-                <div class="flex items-center gap-1.5 flex-wrap">
+                <div class="hidden md:flex items-center gap-1.5 flex-wrap">
                     <button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="glass-icon-btn px-3 py-1.5 rounded-xl text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 flex items-center gap-1 transition-colors">
                         <i class="ph ph-book-open"></i> إضافة مقرر دراسي
                     </button>
@@ -48536,6 +48536,16 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const container = document.getElementById('detailsViewBody');
         container.innerHTML = `
             <div class="space-y-5">
+                <!-- أزرار الإجراءات للموبايل فقط — تحت اسم المقرر مباشرة -->
+                ${canEdit ? `
+                <div class="flex md:hidden items-center gap-2 flex-wrap">
+                    <button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="flex-1 glass-icon-btn py-2 px-3 rounded-xl text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 flex items-center justify-center gap-1.5 transition-colors">
+                        <i class="ph ph-book-open"></i> إضافة مقرر دراسي
+                    </button>
+                    <button type="button" onclick="window.editProgramModule('${programKey}','${_esc(mod.id)}')" class="flex-1 glass-icon-btn py-2 px-3 rounded-xl text-xs font-bold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10">
+                        <i class="ph ph-pencil-simple"></i> تعديل
+                    </button>
+                </div>` : ''}
                 <!-- رأس المقرر (متوافق مع ألوان البرنامج العامة، بدون مؤلف وسنة نشر) -->
                 <div class="glass-element rounded-xl p-5">
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -48544,9 +48554,6 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <p class="text-xs text-gray-600 mt-1"><i class="ph ph-chalkboard-teacher text-primary"></i> مدرّسو المقرر: <strong>${_esc(instText)}</strong></p>
                         </div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            ${canEdit ? `<button type="button" onclick="window.createAcademicCourseForModule('${programKey}','${_esc(mod.id)}')" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
-                                <i class="ph ph-book-open"></i> إضافة مقرر دراسي
-                            </button>` : ''}
                             ${realBatches.length > 0 ? `<select onchange="window.openProgramModuleView('${programKey}','${_esc(mod.id)}',this.value)" class="px-2.5 py-1.5 rounded-xl border border-primary/30 bg-white text-xs font-bold text-primary">
                                 ${realBatches.map(b => `<option value="${_esc(b.key)}" ${b.key === activeBatchKey ? 'selected' : ''}>الدفعة: ${_esc(b.code || b.key)}</option>`).join('')}
                             </select>` : ''}
@@ -48774,6 +48781,190 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         } catch (_) { resolve(dataUrlOrBase64); }
     });
 };
+</script>
+
+
+<!-- ══════════════════════════════════════════════════════════════════
+     ميزة السحب من الحافة اليسرى إلى اليمين للتراجع خطوة للخلف في كامل التطبيق
+     ══════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+    'use strict';
+
+    const EDGE_PX = 28;        // منطقة البداية من الطرف الأيسر للشاشة
+    const TRIGGER_PX = 75;     // المسافة المطلوبة لتفعيل التراجع
+    const MAX_DRAG_PX = 120;
+
+    let tracking = false;
+    let cancelled = false;
+    let startX = 0;
+    let startY = 0;
+    let currentDx = 0;
+    let indicator = null;
+
+    function _ensureIndicator() {
+        if (indicator) return indicator;
+        indicator = document.createElement('div');
+        indicator.id = 'mbxSwipeBackIndicator';
+        indicator.setAttribute('aria-hidden', 'true');
+        indicator.style.cssText = [
+            'position:fixed',
+            'left:0',
+            'top:50%',
+            'transform:translate3d(-56px,-50%,0) scale(0.85)',
+            'width:44px',
+            'height:44px',
+            'border-radius:9999px',
+            'background:rgba(255,255,255,0.94)',
+            'box-shadow:0 8px 24px rgba(15,23,42,0.18)',
+            'border:1px solid rgba(148,163,184,0.35)',
+            'display:flex',
+            'align-items:center',
+            'justify-content:center',
+            'z-index:10090',
+            'pointer-events:none',
+            'opacity:0',
+            'transition:transform 0.16s ease, opacity 0.16s ease, background-color 0.15s ease, color 0.15s ease',
+            'color:#334155'
+        ].join(';');
+        indicator.innerHTML = '<i class="ph ph-arrow-right text-xl" style="font-weight:700"></i>';
+        document.body.appendChild(indicator);
+        return indicator;
+    }
+
+    function _hideIndicator() {
+        if (!indicator) return;
+        indicator.style.transition = 'transform 0.18s ease, opacity 0.18s ease';
+        indicator.style.opacity = '0';
+        indicator.style.transform = 'translate3d(-56px,-50%,0) scale(0.85)';
+    }
+
+    function _isVisible(el) {
+        if (!el) return false;
+        if (el.classList && el.classList.contains('hidden')) return false;
+        const cs = window.getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0;
+    }
+
+    function _closeTopVisibleModal() {
+        // قائمة مرتبة لأعلى النوافذ المنبثقة الشائعة في التطبيق
+        const priorityModals = [
+            { id: 'courseTrainerSearchModal', close: () => typeof closeCourseTrainerSearchModal === 'function' && closeCourseTrainerSearchModal() },
+            { id: 'courseTrainerChoiceModal', close: () => typeof closeCourseTrainerChoiceModal === 'function' && closeCourseTrainerChoiceModal() },
+            { id: 'mbxProgramModuleEditModal', close: () => typeof window.closeModEditModal === 'function' && window.closeModEditModal() },
+            { id: 'courseModal', close: () => typeof closeCourseModal === 'function' && closeCourseModal() },
+            { id: 'programModal', close: () => typeof closeProgramModal === 'function' && closeProgramModal() },
+            { id: 'trainerQRModal', close: () => document.getElementById('trainerQRModal')?.classList.add('hidden') }
+        ];
+        for (const m of priorityModals) {
+            const el = document.getElementById(m.id);
+            if (_isVisible(el)) {
+                m.close();
+                return true;
+            }
+        }
+        // بحث عام عن أي نافذة منبثقة ظاهرة تحمل زر إغلاق
+        const overlays = Array.from(document.querySelectorAll('.fixed.inset-0')).filter(el => {
+            if (el.id === 'webrtcIncomingModal' || el.id === 'mbxSwipeBackIndicator') return false;
+            return _isVisible(el) && parseFloat(window.getComputedStyle(el).zIndex || '0') >= 50;
+        });
+        if (overlays.length) {
+            overlays.sort((a, b) => (parseFloat(getComputedStyle(b).zIndex) || 0) - (parseFloat(getComputedStyle(a).zIndex) || 0));
+            const top = overlays[0];
+            const closeBtn = top.querySelector('button[onclick*="close"], button[onclick*="Close"], button[aria-label*="إغلاق"], button i.ph-x')?.closest?.('button')
+                || top.querySelector('button[onclick*="close"], button[onclick*="Close"]');
+            if (closeBtn) { closeBtn.click(); return true; }
+        }
+        return false;
+    }
+
+    function _triggerBackStep() {
+        // 1. إغلاق أعلى نافذة منبثقة مفتوحة إن وجدت
+        if (_closeTopVisibleModal()) return;
+
+        // 2. إغلاق القائمة الجانبية على الموبايل إن كانت مفتوحة
+        const sidebar = document.getElementById('sidebar') || document.querySelector('aside');
+        if (window.innerWidth < 768 && sidebar && sidebar.classList.contains('translate-x-0')) {
+            if (typeof closeSidebar === 'function') { closeSidebar(); return; }
+        }
+
+        // 3. زر الرجوع الرئيسي داخل صفحة التفاصيل (مقرر → دفعة/برنامج)
+        const detailsBack = document.getElementById('detailsBackBtn');
+        if (_isVisible(detailsBack)) {
+            detailsBack.click();
+            return;
+        }
+
+        // 4. أي زر رجوع ظاهر داخل الواجهة الحالية
+        const anyBack = Array.from(document.querySelectorAll('button[id$="BackBtn"], button[onclick*="Back"], button[onclick*="back"]'))
+            .find(btn => _isVisible(btn) && !btn.disabled);
+        if (anyBack) {
+            anyBack.click();
+            return;
+        }
+
+        // 5. السجل الافتراضي للمتصفح أو العودة للرئيسية
+        if (window.history && window.history.length > 1) {
+            window.history.back();
+        } else if (typeof showDashboard === 'function') {
+            showDashboard();
+        }
+    }
+
+    document.addEventListener('touchstart', function (e) {
+        if (!e.touches || e.touches.length !== 1) { tracking = false; return; }
+        const t = e.touches[0];
+        if (t.clientX > EDGE_PX) { tracking = false; return; }
+        tracking = true;
+        cancelled = false;
+        startX = t.clientX;
+        startY = t.clientY;
+        currentDx = 0;
+        const el = _ensureIndicator();
+        el.style.transition = 'none';
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (e) {
+        if (!tracking || cancelled || !e.touches || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - startX;
+        const dy = Math.abs(t.clientY - startY);
+        if (dx < -6 || (dy > 20 && dy > dx * 0.8)) {
+            cancelled = true;
+            _hideIndicator();
+            return;
+        }
+        if (dx <= 6) return;
+        currentDx = Math.min(dx, MAX_DRAG_PX);
+        const progress = Math.min(1, currentDx / TRIGGER_PX);
+        const el = _ensureIndicator();
+        el.style.opacity = String(0.25 + progress * 0.75);
+        const tx = -44 + Math.min(currentDx * 0.72, 68);
+        el.style.transform = `translate3d(${tx}px,-50%,0) scale(${0.85 + progress * 0.2})`;
+        if (currentDx >= TRIGGER_PX) {
+            el.style.backgroundColor = '#0284c7';
+            el.style.color = '#ffffff';
+        } else {
+            el.style.backgroundColor = 'rgba(255,255,255,0.94)';
+            el.style.color = '#334155';
+        }
+    }, { passive: true });
+
+    function _finishSwipe() {
+        if (!tracking) return;
+        const shouldBack = !cancelled && currentDx >= TRIGGER_PX;
+        tracking = false;
+        cancelled = false;
+        currentDx = 0;
+        _hideIndicator();
+        if (shouldBack) {
+            setTimeout(_triggerBackStep, 40);
+        }
+    }
+
+    document.addEventListener('touchend', _finishSwipe, { passive: true });
+    document.addEventListener('touchcancel', _finishSwipe, { passive: true });
+})();
 </script>
 
 </body>
