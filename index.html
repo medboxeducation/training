@@ -1229,7 +1229,7 @@
                     <i class="ph ph-graduation-cap"></i>
                     <span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;">
                         <span>الموسوعة الأكاديمية</span>
-                        <span style="font-size:10px;font-weight:400;color:#9ca3af;">Academic Pedia</span>
+                        <span style="font-size:10px;font-weight:400;color:#9ca3af;">Pedia</span>
                     </span>
                 </button>
 
@@ -1316,8 +1316,10 @@
             <!-- زر تسجيل الدخول (يظهر للزوار) -->
             <div id="loginDropdownWrapper" class="relative">
                 <button id="navLoginBtn" onclick="openLoginModal()"
-                    class="glass-element px-3 md:px-5 py-2 rounded-full font-semibold text-xs md:text-sm text-primary flex items-center gap-1 md:gap-2 hover:bg-primary hover:text-white transition-colors duration-300 border-primary/30">
-                    <span class="hidden md:inline">تسجيل الدخول</span><i class="ph ph-sign-in"></i>
+                    class="px-3.5 md:px-4 py-1.5 rounded-[10px] font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
+                    style="background:var(--p);color:#fff;border:1px solid var(--pd);box-shadow:0 2px 8px rgba(7,144,172,.28);"
+                    onmouseover="this.style.background='var(--pd)'" onmouseout="this.style.background='var(--p)'">
+                    <i class="ph ph-sign-in text-base"></i><span class="hidden md:inline">تسجيل الدخول</span>
                 </button>
 
                 <!-- ====== Dropdown Login Panel ====== -->
@@ -2756,12 +2758,12 @@
                         <i class="ph ph-books text-3xl text-primary"></i>
                         <h2 class="text-2xl font-bold text-gray-800">البرامج التدريبية</h2>
                     </div>
-                    <button id="btnAddProgramGrid" title="إضافة برنامج جديد" aria-label="إضافة برنامج جديد" class="program-actions glass-panel px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold text-primary flex items-center gap-2 hover:border-primary transition-colors" onclick="addProgram()">
-                        <i class="ph ph-plus"></i> <span class="hidden sm:inline">إضافة برنامج جديد</span>
+                    <button id="btnAddProgramGrid" title="إضافة برنامج جديد" aria-label="إدراج برنامج" class="program-actions px-3.5 sm:px-4 py-2 rounded-[10px] text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 transition-all cursor-pointer shadow-sm" style="background:var(--pd);border:1px solid #045566;" onmouseover="this.style.filter='brightness(1.08)'" onmouseout="this.style.filter=''" onclick="addProgram()">
+                        <i class="ph ph-plus text-base"></i> <span>إدراج</span>
                     </button>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
                     <div id="programsEmptyState" class="col-span-full text-center py-16 text-gray-400">
                         <i class="ph ph-books text-5xl block mb-3 text-gray-300"></i>
                         <p class="text-sm font-semibold">لا توجد برامج تدريبية حالياً</p>
@@ -7380,10 +7382,14 @@
 
                 if (wasOnline !== isAppOnline) {
                     if (isAppOnline) {
-                        showToast('🌐 عاد الاتصال بالإنترنت — جاري رفع أي تعديلات محفوظة محلياً...', 'info');
+                        // طرد إشعار انقطاع الاتصال الأحمر فوراً إن كان لا يزال ظاهراً على الشاشة
+                        document.querySelectorAll('#globalToastContainer [data-mbx-offline-toast="1"]').forEach(el => el.remove());
+                        showToast('🌐 تم العودة أونلاين', 'success', 3200);
                         _processOfflineQueue();
                     } else {
-                        showToast('📴 انقطع الاتصال بالإنترنت — ستُحفظ أي تعديلات محلياً حتى تعود', 'error');
+                        showToast('📴 انقطع الاتصال بالإنترنت — ستُحفظ أي تعديلات محلياً حتى تعود', 'error', 6500);
+                        const last = document.querySelector('#globalToastContainer')?.lastElementChild;
+                        if (last) last.setAttribute('data-mbx-offline-toast', '1');
                     }
                 }
             } finally {
@@ -7397,7 +7403,10 @@
             // فنحدّث الواجهة فوراً دون انتظار الفحص العميق.
             isAppOnline = false;
             _applyOnlineStatusUI();
-            showToast('📴 انقطع الاتصال بالإنترنت — ستُحفظ أي تعديلات محلياً حتى تعود', 'error');
+            document.querySelectorAll('#globalToastContainer [data-mbx-offline-toast="1"]').forEach(el => el.remove());
+            showToast('📴 انقطع الاتصال بالإنترنت — ستُحفظ أي تعديلات محلياً حتى تعود', 'error', 6500);
+            const _offEl = document.querySelector('#globalToastContainer')?.lastElementChild;
+            if (_offEl) _offEl.setAttribute('data-mbx-offline-toast', '1');
         });
         document.addEventListener('DOMContentLoaded', () => {
             _updateOnlineStatusUI();
@@ -7459,7 +7468,6 @@
                 if (config) {
                     const ok = await initFirebase(config);
                     if (ok) {
-                        showToast('✅ Firebase متصل — جاري تحميل البيانات...', 'success');
                         await loadProgramsFromFirestore();
                     }
                 } else {
@@ -7531,28 +7539,51 @@
                 return;
             }
 
+            function _mbxProgramIcon(program) {
+                const txt = ((program.title || '') + ' ' + (program.category || '') + ' ' + (program.programType || '')).toLowerCase();
+                if (/تمريض|ممرض|nursing/.test(txt)) return 'ph-heartbeat';
+                if (/تغذ|تغذية|nutrition|حمية|diet/.test(txt)) return 'ph-apple-logo';
+                if (/صيدل|دواء|pharma/.test(txt)) return 'ph-pill';
+                if (/أشع|تصوير|radiolog|مخبر|تحاليل|lab/.test(txt)) return 'ph-microscope';
+                if (/طوارئ|إسعاف|emergency|عناية|icu/.test(txt)) return 'ph-first-aid-kit';
+                if (/أسنان|dental/.test(txt)) return 'ph-tooth';
+                if (/طب|طبي|سريري|جراح|medical|health|صح/.test(txt)) return 'ph-stethoscope';
+                if (/إدار|تخطيط|قياد|جودة|management|admin|موارد|hr/.test(txt)) return 'ph-briefcase';
+                if (/تعليم|ترب|تدريس|أكاديم|معهد|كلي|ماجستير|دبلوم|edu/.test(txt)) return 'ph-graduation-cap';
+                if (/حاسوب|معلومات|برمج|تقني|ai|it|ذكاء/.test(txt)) return 'ph-desktop';
+                if (/إعلام|تواصل|media|تصميم/.test(txt)) return 'ph-megaphone';
+                if (/تنمي|مهارات|dev/.test(txt)) return 'ph-trend-up';
+                return 'ph-books';
+            }
             entries.forEach(([key, program]) => {
                 const gridCard = document.createElement('div');
-                gridCard.className = 'glass-element rounded-2xl p-6 cursor-pointer hover:border-primary/50 hover:-translate-y-1 transition-all';
+                gridCard.className = 'glass-element rounded-[14px] overflow-hidden cursor-pointer hover:border-primary/50 hover:-translate-y-0.5 transition-all flex flex-col';
                 gridCard.dataset.programKey = key;
+                const pIcon = _mbxProgramIcon(program);
                 gridCard.innerHTML = `
-                    <div onclick="showDetails('${key}')">
-                        <div class="w-16 h-16 rounded-2xl glass-icon-tile flex items-center justify-center text-primary text-3xl mb-4">
-                            <i class="ph ph-books"></i>
+                    <div onclick="showDetails('${key}')" class="flex-1 flex flex-col">
+                        <div class="flex items-center gap-2.5 px-3.5 py-2.5" style="background:linear-gradient(135deg, rgba(7,144,172,.13), rgba(5,107,128,.06));border-bottom:1px solid rgba(7,144,172,.16);">
+                            <div class="w-9 h-9 rounded-xl bg-white/85 flex items-center justify-center text-primary text-lg shrink-0 shadow-sm border border-white">
+                                <i class="ph ${pIcon}"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-sm text-gray-800 truncate leading-snug" data-field="title">${escapeHtml(program.title || '')}</h3>
+                                ${program.code ? `<p class="text-[10px] font-mono text-primary/80 font-bold truncate" data-field="code">${escapeHtml(program.code)}</p>` : ''}
+                            </div>
                         </div>
-                        <h3 class="font-bold text-lg text-gray-800 mb-1" data-field="title">${program.title || ''}</h3>
-                        ${program.code ? `<p class="text-xs font-mono text-primary/70 mb-1" data-field="code">${program.code}</p>` : ''}
-                        <p class="text-sm text-gray-500 mb-4">${program.supervisor || ''}</p>
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="bg-primary/10 text-primary px-3 py-1 rounded-full font-semibold flex items-center gap-1"><i class="ph ph-users-three"></i> ${program.traineesCount || '-'}</span>
-                            <span class="text-green-600 font-semibold flex items-center gap-1"><i class="ph ph-circle-fill text-[8px]"></i> نشط</span>
+                        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                            <span class="text-gray-500 truncate min-w-0">${escapeHtml(program.supervisor || '—')}</span>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 text-[11px]"><i class="ph ph-users-three"></i> ${program.traineesCount || '-'}</span>
+                                <span class="text-green-600 font-semibold flex items-center gap-1 text-[11px]"><i class="ph ph-circle-fill text-[7px]"></i> نشط</span>
+                            </div>
                         </div>
                     </div>
-                    <div class="program-actions flex items-center gap-2 mt-4 pt-4 border-t border-white/40">
-                        ${hasPermission('editProgram') ? `<button class="flex-1 glass-panel py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 hover:border-primary transition-colors" onclick="event.stopPropagation(); editProgram('${key}')">
+                    <div class="program-actions flex items-center gap-1.5 px-3 py-2 border-t border-white/50 bg-white/25">
+                        ${hasPermission('editProgram') ? `<button class="flex-1 glass-panel py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 hover:border-primary transition-colors" onclick="event.stopPropagation(); editProgram('${key}')">
                             <i class="ph ph-pencil-simple"></i> تعديل
                         </button>` : ''}
-                        ${hasPermission('deleteProgram') ? `<button class="flex-1 glass-panel py-2 rounded-lg text-xs font-semibold text-red-600 flex items-center justify-center gap-1 hover:border-red-500 hover:bg-red-50 transition-colors" onclick="event.stopPropagation(); deleteProgram('${key}')">
+                        ${hasPermission('deleteProgram') ? `<button class="flex-1 glass-panel py-1.5 rounded-lg text-[11px] font-semibold text-red-600 flex items-center justify-center gap-1 hover:border-red-500 hover:bg-red-50 transition-colors" onclick="event.stopPropagation(); deleteProgram('${key}')">
                             <i class="ph ph-trash"></i> حذف
                         </button>` : ''}
                     </div>`;
@@ -7564,24 +7595,19 @@
          * إظهار/إخفاء طبقة تحميل شفافة فوق الواجهة.
          */
         function showLoadingOverlay(show) {
-            let overlay = document.getElementById('loadingOverlay');
+            let pill = document.getElementById('loadingOverlay');
             if (show) {
-                if (!overlay) {
-                    overlay = document.createElement('div');
-                    overlay.id = 'loadingOverlay';
-                    overlay.className = 'fixed inset-0 z-[9998] flex flex-col items-center justify-center gap-4';
-                    overlay.style.background = 'rgba(255,255,255,0.55)';
-                    overlay.style.backdropFilter = 'blur(6px)';
-                    overlay.innerHTML = `
-                        <div class="w-14 h-14 rounded-2xl glass-icon-tile flex items-center justify-center text-primary text-3xl animate-pulse">
-                            <i class="ph ph-database"></i>
-                        </div>
-                        <p class="font-bold text-primary text-base">جاري تحميل البيانات...</p>`;
-                    document.body.appendChild(overlay);
+                if (!pill) {
+                    pill = document.createElement('div');
+                    pill.id = 'loadingOverlay';
+                    pill.dir = 'rtl';
+                    pill.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9998;display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:9999px;background:rgba(255,255,255,0.96);border:1px solid rgba(7,144,172,0.28);box-shadow:0 8px 24px rgba(7,144,172,0.18);color:#0790AC;font-family:Cairo,sans-serif;font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap;';
+                    pill.innerHTML = '<i class="ph ph-circle-notch text-base animate-spin"></i><span>جاري تحميل البيانات</span>';
+                    document.body.appendChild(pill);
                 }
-                overlay.style.display = 'flex';
+                pill.style.display = 'flex';
             } else {
-                if (overlay) overlay.style.display = 'none';
+                if (pill) pill.style.display = 'none';
             }
         }
 
@@ -7641,6 +7667,14 @@
                 // إغلاق أي dropdown مفتوح
                 const chatDD = document.getElementById('chatSortDropdown');
                 if (chatDD) chatDD.classList.add('hidden');
+            }
+            if (!window._mbxViewHistory) window._mbxViewHistory = [];
+            if (!window._mbxPoppingHistory) {
+                const topV = window._mbxViewHistory[window._mbxViewHistory.length - 1];
+                if (topV !== id) {
+                    window._mbxViewHistory.push(id);
+                    if (window._mbxViewHistory.length > 40) window._mbxViewHistory.shift();
+                }
             }
             if (typeof _mbxSyncHeaderForView === 'function') {
                 _mbxSyncHeaderForView(id);
@@ -10983,35 +11017,35 @@
                         </div>`;
                     }).join('');
                     return `
-                    <div class="mb-1">
+                    <div class="glass-element rounded-lg overflow-hidden">
                         <button type="button" data-node-key="${escapeHtml(cKey)}" onclick="acToggleSidebarNode(this.dataset.nodeKey)"
-                            class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-primary/5 transition-colors">
-                            <span class="flex items-center gap-1.5 min-w-0">
+                            class="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
+                            <span class="flex items-center gap-2 min-w-0">
                                 <i class="ph ph-book-open text-primary/70 shrink-0"></i>
                                 <span class="truncate">${escapeHtml(cName)}</span>
                             </span>
-                            <span class="flex items-center gap-1 shrink-0">
+                            <span class="flex items-center gap-1.5 shrink-0">
                                 <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${leaves.length}</span>
                                 <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${cOpen ? '180' : '0'}deg)"></i>
                             </span>
                         </button>
-                        ${cOpen ? `<div class="pr-3 pl-0.5 space-y-1 mt-1 mb-1">${leavesHTML}</div>` : ''}
+                        ${cOpen ? `<div class="px-2 pb-2 space-y-1">${leavesHTML}</div>` : ''}
                     </div>`;
                 }).join('');
                 return `
-                <div class="mb-1.5">
+                <div class="glass-panel rounded-xl mb-2 overflow-hidden">
                     <button type="button" data-node-key="${escapeHtml(pKey)}" onclick="acToggleSidebarNode(this.dataset.nodeKey)"
-                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gray-800 hover:bg-primary/5 transition-colors">
+                        class="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-bold text-gray-700 hover:bg-primary/5 transition-colors">
                         <span class="flex items-center gap-2 min-w-0">
-                            <i class="ph ph-folder text-primary shrink-0"></i>
+                            <i class="ph ph-folder-notch text-primary/70 shrink-0"></i>
                             <span class="truncate">${escapeHtml(pName)}</span>
                         </span>
                         <span class="flex items-center gap-1.5 shrink-0">
                             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${pCount}</span>
-                            <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${pOpen ? '180' : '0'}deg)"></i>
+                            <i class="ph ph-caret-down text-xs text-gray-400 transition-transform" style="transform: rotate(${pOpen ? '180' : '0'}deg)"></i>
                         </span>
                     </button>
-                    ${pOpen ? `<div class="pr-3 pl-1 space-y-1 mt-1 mb-1">${coursesHTML}</div>` : ''}
+                    ${pOpen ? `<div class="px-2 pb-2 space-y-1.5">${coursesHTML}</div>` : ''}
                 </div>`;
             }).join('');
         }
@@ -12222,7 +12256,7 @@
             tree.innerHTML = sorted.map(e => {
                 const canManage = spCanManageEntry(e);
                 return `
-                <div class="glass-element rounded-xl p-3 cursor-pointer hover:border-primary/40 transition-all" onclick="spOpenExistingEntry('${e.id}')">
+                <div class="glass-panel rounded-xl mb-2 p-3 cursor-pointer hover:bg-primary/5 transition-colors" onclick="spOpenExistingEntry('${e.id}')">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <p class="text-sm font-semibold text-gray-800 truncate">${escapeHtml(e.traineeName || 'متدرب')}</p>
@@ -13120,19 +13154,19 @@
                     </button>`).join('');
 
                 return `
-                <div class="mb-1">
+                <div class="glass-panel rounded-xl mb-2 overflow-hidden">
                     <button type="button" onclick="rlToggleSidebarNode('${rlJsAttr(catKey)}')"
-                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold text-gray-700 hover:bg-primary/5 transition-colors">
+                        class="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-bold text-gray-700 hover:bg-primary/5 transition-colors">
                         <span class="flex items-center gap-2 min-w-0">
-                            <i class="ph ph-folder text-primary/70 flex-shrink-0"></i>
+                            <i class="ph ph-folder-notch text-primary/70 flex-shrink-0"></i>
                             <span class="truncate">${escapeHtml(cat)}</span>
                         </span>
                         <span class="flex items-center gap-1.5 flex-shrink-0">
                             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">${list.length}</span>
-                            <i class="ph ph-caret-down text-[10px] text-gray-400 transition-transform" style="transform: rotate(${catOpen ? '180' : '0'}deg)"></i>
+                            <i class="ph ph-caret-down text-xs text-gray-400 transition-transform" style="transform: rotate(${catOpen ? '180' : '0'}deg)"></i>
                         </span>
                     </button>
-                    ${catOpen ? `<div class="pr-3 pl-1 space-y-0.5 mb-1">${refsHTML}</div>` : ''}
+                    ${catOpen ? `<div class="px-2 pb-2 space-y-1">${refsHTML}</div>` : ''}
                 </div>`;
             }).join('');
         }
@@ -22208,14 +22242,14 @@
                             <!-- أزرار الإجراءات — كبير -->
                             <div class="items-center gap-1.5 hidden md:flex flex-wrap shrink-0">
                                 <button onclick="openEnrollTraineeModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-graduation-cap text-sm"></i> إضافة لدورة</button>
-                                ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler text-sm"></i> قياس وتقييم</button>` : ''}
+                                ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler text-sm"></i> التقييم</button>` : ''}
                                 <button onclick="editRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>
                                 <button onclick="deleteRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash text-sm"></i> حذف</button>
                             </div>
                             <!-- أزرار الإجراءات للشاشات الصغيرة -->
                             <div class="flex items-center gap-1.5 md:hidden flex-wrap">
                                 <button onclick="openEnrollTraineeModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-graduation-cap"></i> إضافة لدورة</button>
-                                ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center justify-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler"></i> قياس وتقييم</button>` : ''}
+                                ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center justify-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler"></i> التقييم</button>` : ''}
                                 <button onclick="editRegistryTrainee('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple"></i> تعديل</button>
                                 <button onclick="deleteRegistryTrainee('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center justify-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash"></i> حذف</button>
                             </div>
@@ -25568,17 +25602,7 @@
                     ${trainer.interests ? `<div class="glass-panel rounded-xl p-3 mb-3"><p class="text-[10px] text-gray-400 mb-1">الاهتمامات</p><p class="text-sm text-gray-700">${trainer.interests}</p></div>` : ''}
                     ${certImgsHtml}
                     ${cvFilesHtml}
-                    <!-- QR Code سريع -->
-                    <div class="glass-panel rounded-xl p-3 mb-3 flex items-center gap-3">
-                        <div id="inlineTrainerQR_${trainer.id}" class="shrink-0"></div>
-                        <div>
-                            <p class="text-xs font-semibold text-gray-700 mb-0.5">رمز QR الخاص بالمدرب</p>
-                            <p class="text-[10px] text-gray-400 mb-2">امسحه للوصول المباشر للملف الشخصي</p>
-                            <button onclick="openTrainerQRModal('${trainer.id}')" class="glass-icon-btn px-3 py-1.5 rounded-lg text-[10px] font-semibold text-primary flex items-center gap-1 hover:border-primary/50">
-                                <i class="ph ph-arrows-out text-xs"></i> عرض بالحجم الكامل
-                            </button>
-                        </div>
-                    </div>
+
                 </div>
             `;
 
@@ -48882,7 +48906,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
 (function () {
     'use strict';
 
-    const EDGE_PX = 28;        // منطقة البداية من الطرف الأيسر للشاشة
+    const EDGE_PX = 42;        // منطقة البداية من الطرف الأيسر للشاشة
     const TRIGGER_PX = 75;     // المسافة المطلوبة لتفعيل التراجع
     const MAX_DRAG_PX = 120;
 
@@ -48916,7 +48940,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             'pointer-events:none',
             'opacity:0',
             'transition:transform 0.16s ease, opacity 0.16s ease, background-color 0.15s ease, color 0.15s ease',
-            'color:#334155'
+            'color:#0790AC'
         ].join(';');
         indicator.innerHTML = '<i class="ph ph-arrow-right text-xl" style="font-weight:700"></i>';
         document.body.appendChild(indicator);
@@ -48994,10 +49018,18 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             return;
         }
 
-        // 5. السجل الافتراضي للمتصفح أو العودة للرئيسية
-        if (window.history && window.history.length > 1) {
-            window.history.back();
-        } else if (typeof showDashboard === 'function') {
+        // 5. سجل التنقل الداخلي للتطبيق (يرجع خطوة للوراء داخل كل الأنظمة)
+        if (Array.isArray(window._mbxViewHistory) && window._mbxViewHistory.length > 1) {
+            window._mbxViewHistory.pop();
+            const prevView = window._mbxViewHistory[window._mbxViewHistory.length - 1];
+            if (prevView && typeof showView === 'function') {
+                window._mbxPoppingHistory = true;
+                showView(prevView);
+                window._mbxPoppingHistory = false;
+                return;
+            }
+        }
+        if (typeof showDashboard === 'function') {
             showDashboard();
         }
     }
@@ -49033,11 +49065,11 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         const tx = -44 + Math.min(currentDx * 0.72, 68);
         el.style.transform = `translate3d(${tx}px,-50%,0) scale(${0.85 + progress * 0.2})`;
         if (currentDx >= TRIGGER_PX) {
-            el.style.backgroundColor = '#0284c7';
+            el.style.backgroundColor = '#0790AC';
             el.style.color = '#ffffff';
         } else {
-            el.style.backgroundColor = 'rgba(255,255,255,0.94)';
-            el.style.color = '#334155';
+            el.style.backgroundColor = 'rgba(255,255,255,0.95)';
+            el.style.color = '#0790AC';
         }
     }, { passive: true });
 
@@ -49540,20 +49572,21 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             'top:0',
             'left:50%',
             'transform:translate3d(-50%,-72px,0) scale(0.9)',
-            'height:40px',
-            'padding:0 16px',
+            'width:42px',
+            'height:42px',
+            'padding:0',
             'border-radius:9999px',
             'background:rgba(255,255,255,0.96)',
-            'box-shadow:0 8px 24px rgba(15,23,42,0.18)',
-            'border:1px solid rgba(148,163,184,0.35)',
+            'box-shadow:0 8px 24px rgba(7,144,172,0.22)',
+            'border:1px solid rgba(7,144,172,0.28)',
             'display:flex',
             'align-items:center',
-            'gap:8px',
+            'justify-content:center',
             'z-index:10095',
             'pointer-events:none',
             'opacity:0',
             'transition:transform 0.18s ease, opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease',
-            'color:#334155',
+            'color:#0790AC',
             'font-family:Cairo,sans-serif',
             'font-size:13px',
             'font-weight:700',
@@ -49565,11 +49598,8 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         iconEl.className = 'ph ph-arrow-down text-lg';
         iconEl.style.transition = 'transform 0.16s ease';
 
-        labelEl = document.createElement('span');
-        labelEl.textContent = 'اسحب للتحديث';
-
+        labelEl = null;
         indicator.appendChild(iconEl);
-        indicator.appendChild(labelEl);
         document.body.appendChild(indicator);
         return indicator;
     }
@@ -49638,13 +49668,12 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         el.style.transition = 'transform 0.18s ease, opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease';
         el.style.opacity = '1';
         el.style.transform = 'translate3d(-50%,18px,0) scale(1)';
-        el.style.backgroundColor = '#0284c7';
+        el.style.backgroundColor = '#0790AC';
         el.style.color = '#ffffff';
         if (iconEl) {
-            iconEl.className = 'ph ph-circle-notch text-lg animate-spin';
+            iconEl.className = 'ph ph-circle-notch text-xl animate-spin';
             iconEl.style.transform = 'rotate(0deg)';
         }
-        if (labelEl) labelEl.textContent = 'جارٍ تحديث البرنامج...';
 
         setTimeout(() => {
             try {
@@ -49720,13 +49749,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         el.style.transform = `translate3d(-50%,${ty}px,0) scale(${0.9 + progress * 0.1})`;
 
         if (pullDist >= TRIGGER_PX) {
-            el.style.backgroundColor = '#0284c7';
+            el.style.backgroundColor = '#0790AC';
             el.style.color = '#ffffff';
             if (iconEl) iconEl.style.transform = 'rotate(180deg)';
             if (labelEl) labelEl.textContent = 'أفلت لتحديث البرنامج';
         } else {
             el.style.backgroundColor = 'rgba(255,255,255,0.96)';
-            el.style.color = '#334155';
+            el.style.color = '#0790AC';
             if (iconEl) iconEl.style.transform = `rotate(${Math.round(progress * 140)}deg)`;
             if (labelEl) labelEl.textContent = 'اسحب للتحديث';
         }
