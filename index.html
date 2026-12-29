@@ -405,6 +405,18 @@
         .wb-color-dot.active { transform: scale(1.25); box-shadow: 0 0 0 2px #0790AC; }
         #liveWhiteboardCanvas { touch-action: none; cursor: crosshair; }
         #liveWhiteboardCanvas.wb-view-only { cursor: default; }
+        /* وضع ملء الشاشة البديل للموبايل (iOS Safari / WebView) */
+        #liveStageArea.mbx-pseudo-fullscreen {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            min-height: 100dvh !important;
+            max-height: 100dvh !important;
+            z-index: 99995 !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+        }
 
         /* Chat View — fixed header/footer layout */
         #chatView {
@@ -46392,25 +46404,68 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     }
 
     // ── ملء الشاشة للوحة العرض (شاشة المشاركة) ─────────────────────
-    function toggleStageFullscreen() {
-        const area = document.getElementById('liveStageArea');
-        if (!area) return;
-        if (!document.fullscreenElement) {
-            (area.requestFullscreen ? area.requestFullscreen() : Promise.reject())
-                .catch(() => showToast('⚠️ تعذّر تفعيل ملء الشاشة', 'error'));
-        } else {
-            document.exitFullscreen().catch(() => {});
-        }
-    }
-
-    document.addEventListener('fullscreenchange', () => {
+    function _syncStageFullscreenBtn(isFs) {
         const btn = document.getElementById('liveStageFullscreenBtn');
         if (!btn) return;
         const icon = btn.querySelector('i');
-        const isStageFullscreen = document.fullscreenElement && document.fullscreenElement.id === 'liveStageArea';
-        if (icon) icon.className = isStageFullscreen ? 'ph ph-arrows-in text-lg' : 'ph ph-arrows-out text-lg';
-        btn.title = isStageFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة';
-    });
+        if (icon) icon.className = isFs ? 'ph ph-arrows-in text-lg' : 'ph ph-arrows-out text-lg';
+        btn.title = isFs ? 'إنهاء ملء الشاشة' : 'ملء الشاشة';
+    }
+
+    function _togglePseudoFullscreen(area, enable) {
+        if (!area) return;
+        const shouldEnable = typeof enable === 'boolean' ? enable : !area.classList.contains('mbx-pseudo-fullscreen');
+        area.classList.toggle('mbx-pseudo-fullscreen', shouldEnable);
+        document.body.classList.toggle('overflow-hidden', true);
+        _syncStageFullscreenBtn(shouldEnable);
+        if (typeof _wbResizeCanvas === 'function') {
+            setTimeout(_wbResizeCanvas, 80);
+        }
+    }
+
+    function toggleStageFullscreen() {
+        const area = document.getElementById('liveStageArea');
+        if (!area) return;
+        const nativeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        const isPseudoFs = area.classList.contains('mbx-pseudo-fullscreen');
+
+        if (nativeFsEl) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+            return;
+        }
+        if (isPseudoFs) {
+            _togglePseudoFullscreen(area, false);
+            return;
+        }
+
+        const req = area.requestFullscreen || area.webkitRequestFullscreen;
+        if (req) {
+            try {
+                const p = req.call(area);
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => _togglePseudoFullscreen(area, true));
+                }
+            } catch (_) {
+                _togglePseudoFullscreen(area, true);
+            }
+        } else {
+            // fallback للموبايل (خصوصاً iOS Safari والمتصفحات المدمجة)
+            _togglePseudoFullscreen(area, true);
+        }
+    }
+
+    function _onStageFullscreenChange() {
+        const area = document.getElementById('liveStageArea');
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        const isStageFullscreen = !!(
+            (fsEl && fsEl.id === 'liveStageArea') ||
+            (area && area.classList.contains('mbx-pseudo-fullscreen'))
+        );
+        _syncStageFullscreenBtn(isStageFullscreen);
+    }
+    document.addEventListener('fullscreenchange', _onStageFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', _onStageFullscreenChange);
 
     // ── رفع/خفض اليد: متاح لجميع المشاركين للفت انتباه المدرب ─────
     async function toggleRaiseHandLive() {
