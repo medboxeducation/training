@@ -89,6 +89,19 @@
     </script>
 
     <style>
+        /* ═══════════ متغيرات الألوان الموحدة (متوافقة مع MedBox. HR) ═══════════ */
+        :root {
+            --p: #0790AC;
+            --pd: #056b80;
+            --pl: rgba(7, 144, 172, 0.12);
+            --tx: #1f2937;
+            --mu: #6b7280;
+            --rd: #dc2626;
+            --glass-bg: rgba(255, 255, 255, 0.35);
+            --glass-border: rgba(255, 255, 255, 0.55);
+            --glass-shadow: 0 8px 32px rgba(7, 144, 172, 0.10);
+            --app-bg: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
+        }
         /* القائمة الجانبية مخفية افتراضياً منذ أول رسم للصفحة (تمنع ظهورها ثم اختفاءها عند بدء التحميل).
            openSidebar() يضبط inline styles التي تتغلب على هذه القواعد عند الفتح. */
         #sidebar:not(.sb-ready) {
@@ -1037,8 +1050,64 @@
         transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
     .hr-sb-toggle:hover {
-        background: rgba(7, 144, 172, 0.12);
-        color: #056b80;
+        background: var(--pl);
+        color: var(--pd);
+    }
+    /* ═══════════ حاوية عنوان النظام / الشخص المدمجة في الهيدر ═══════════ */
+    .mbx-main-header-slot {
+        flex: 1 1 0%;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .mbx-main-header-slot > .mbx-docked-header {
+        flex: 1 1 0%;
+        min-width: 0;
+        width: 100%;
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+        border-bottom: 0 !important;
+    }
+    .mbx-main-header-slot > .mbx-docked-header h2 {
+        font-size: 1.05rem !important;
+        line-height: 1.3 !important;
+    }
+    .mbx-main-header-slot > .mbx-docked-header .glass-icon-tile.w-12 {
+        width: 2.35rem !important;
+        height: 2.35rem !important;
+        font-size: 1.25rem !important;
+    }
+    .mbx-main-header-slot > .mbx-docked-header .text-3xl {
+        font-size: 1.5rem !important;
+    }
+    @media (max-width: 640px) {
+        .mbx-main-header-slot > .mbx-docked-header h2 {
+            font-size: 0.95rem !important;
+        }
+        .mbx-main-header-slot > .mbx-docked-header p {
+            font-size: 0.68rem !important;
+        }
+    }
+    .mbx-person-header-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+    }
+    .mbx-person-header-bar .mbx-person-names {
+        min-width: 0;
+        flex: 1 1 0%;
+    }
+    .mbx-person-header-bar .mbx-person-qr-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+        margin-right: auto;
     }
     .hr-sb-toggle svg {
         width: 18px; height: 18px; fill: none; stroke: currentColor;
@@ -1893,6 +1962,7 @@
                 <button id="showSidebarBtn" class="hr-sb-toggle" title="إخفاء / إظهار القائمة الجانبية" aria-label="القائمة الجانبية" onclick="toggleSidebar()">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
                 </button>
+                <div id="mainHeaderSlot" class="mbx-main-header-slot"></div>
             </div>
             
             <!-- أ. الداش بورد (Dashboard) - العرض الافتراضي -->
@@ -3954,7 +4024,7 @@
 
             <!-- ح. عرض سجل المدربين (Trainers Registry View) - مخفي افتراضياً -->
             <div id="trainersRegistryView" class="hidden min-h-full flex flex-col">
-                <div class="flex items-center justify-between mb-5">
+                <div id="trainersRegistryHeaderRow" class="flex items-center justify-between mb-5">
                     <div class="flex items-center gap-3">
                         <div class="glass-icon-tile w-12 h-12 rounded-xl flex items-center justify-center text-primary text-2xl">
                             <i class="ph ph-chalkboard-teacher"></i>
@@ -3984,7 +4054,7 @@
 
             <!-- ز. عرض سجل المتدربين (Trainees Registry View) - مخفي افتراضياً -->
             <div id="traineesRegistryView" class="hidden min-h-full flex flex-col">
-                <div class="flex items-center justify-between mb-5">
+                <div id="traineesRegistryHeaderRow" class="flex items-center justify-between mb-5">
                     <div class="flex items-center gap-3">
                         <div class="glass-icon-tile w-12 h-12 rounded-xl flex items-center justify-center text-primary text-2xl">
                             <i class="ph ph-student"></i>
@@ -5977,7 +6047,7 @@
                 <div style="background:#fff;border-radius:24px;max-width:420px;width:100%;padding:22px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.28);font-family:inherit;">
                     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
                         <div style="display:flex;align-items:center;gap:10px;">
-                            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;">
+                            <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0790AC,#056b80);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;">
                                 <i class="ph ph-arrows-left-right"></i>
                             </div>
                             <div>
@@ -6009,7 +6079,7 @@
 
                     <div style="display:flex;gap:10px;">
                         <button type="button" id="suCancelBtn" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#475569;font-weight:700;font-size:13px;cursor:pointer;">إلغاء</button>
-                        <button type="button" id="suSubmitBtn" style="flex:2;padding:11px;border-radius:12px;border:none;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">
+                        <button type="button" id="suSubmitBtn" style="flex:2;padding:11px;border-radius:12px;border:none;background:linear-gradient(135deg,#0790AC,#056b80);color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">
                             <i class="ph ph-check-circle" style="margin-left:5px;"></i> تبديل الآن
                         </button>
                     </div>
@@ -7571,6 +7641,9 @@
                 // إغلاق أي dropdown مفتوح
                 const chatDD = document.getElementById('chatSortDropdown');
                 if (chatDD) chatDD.classList.add('hidden');
+            }
+            if (typeof _mbxSyncHeaderForView === 'function') {
+                _mbxSyncHeaderForView(id);
             }
         }
 
@@ -20688,7 +20761,7 @@
                 <div class="glass-panel bg-white/95 w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl shadow-2xl" onclick="event.stopPropagation()">
                     <div class="sticky top-0 bg-white/90 backdrop-blur-sm z-10 flex items-center justify-between px-6 py-4 border-b border-white/40 rounded-t-2xl">
                         <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
-                            <i class="ph ph-graduation-cap text-primary"></i> إضافة إلى دورة تدريبية
+                            <i class="ph ph-graduation-cap text-primary"></i> إضافة لدورة
                         </h2>
                         <button class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50" onclick="closeEnrollTraineeModal()">
                             <i class="ph ph-x text-lg"></i>
@@ -22125,29 +22198,23 @@
             const regDateStr = regDate.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
             const enrolledCourses = getTraineeEnrolledCourses(trainee.nameAr);
 
+            if (typeof _mbxMountPersonHeader === 'function') {
+                _mbxMountPersonHeader('trainee', trainee);
+            }
             panel.innerHTML = `
-                <div class="p-5 border-b border-white/40" style="background: linear-gradient(135deg, rgba(7,144,172,0.06) 0%, rgba(255,255,255,0.3) 100%);">
+                <div class="p-4 border-b border-white/40" style="background: linear-gradient(135deg, rgba(7,144,172,0.06) 0%, rgba(255,255,255,0.3) 100%);">
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 mb-0.5">
-                                <div id="traineeHeaderQR_${trainee.id}" class="w-10 h-10 rounded-lg glass-element flex items-center justify-center overflow-hidden cursor-pointer hover:shadow-md transition-shadow shrink-0" title="عرض رمز QR بالحجم الكامل" onclick="openTraineeQRModal('${trainee.id}')"></div>
-                                <button onclick="${trainee.authUid ? `openAccountInfoModal('trainee','${trainee.id}')` : `createTraineeAuthAccount('${trainee.id}')`}" 
-                                    class="w-3 h-3 rounded-full shrink-0 ${trainee.authUid ? 'bg-green-500 hover:scale-125' : 'bg-red-400 hover:scale-125 hover:bg-red-500'} cursor-pointer transition-transform ring-1 ring-white shadow-sm"
-                                    title="${trainee.authUid ? 'لديه حساب دخول — اضغط للتفاصيل' : 'اضغط هنا لإنشاء حساب'}"></button>
-                                <h3 class="text-lg font-bold text-gray-800 flex-1">${escapeHtml(trainee.nameAr)}</h3>
-                                <!-- أزرار الإجراءات — كبير: مقابل الاسم على اليسار -->
-                                <div class="items-center gap-1.5 hidden md:flex shrink-0">
-                                    <button onclick="openEnrollTraineeModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-sky-700 flex items-center gap-1.5 hover:bg-sky-50 hover:border-sky-300 transition-colors"><i class="ph ph-graduation-cap text-sm"></i> إضافة إلى دورة تدريبية</button>
-                                    ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler text-sm"></i> قياس وتقييم</button>` : ''}
-                                    <button onclick="editRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>
-                                    <button onclick="deleteRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash text-sm"></i> حذف</button>
-                                </div>
+                            <!-- أزرار الإجراءات — كبير -->
+                            <div class="items-center gap-1.5 hidden md:flex flex-wrap shrink-0">
+                                <button onclick="openEnrollTraineeModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-graduation-cap text-sm"></i> إضافة لدورة</button>
+                                ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler text-sm"></i> قياس وتقييم</button>` : ''}
+                                <button onclick="editRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>
+                                <button onclick="deleteRegistryTrainee('${trainee.id}')" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash text-sm"></i> حذف</button>
                             </div>
-                            ${trainee.nameEn ? `<p class="text-sm text-gray-500 mb-1 mr-5 text-right">${escapeHtml(trainee.nameEn)}</p>` : ''}
-                            <span class="inline-block font-mono text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-lg font-bold mr-5">${trainee.code}</span>
-                            <!-- أزرار الإجراءات للشاشات الصغيرة — تحت الاسم -->
-                            <div class="flex items-center gap-1.5 mt-2 md:hidden flex-wrap">
-                                <button onclick="openEnrollTraineeModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-sky-700 flex items-center justify-center gap-1.5 hover:bg-sky-50 hover:border-sky-300 transition-colors"><i class="ph ph-graduation-cap"></i> إضافة إلى دورة تدريبية</button>
+                            <!-- أزرار الإجراءات للشاشات الصغيرة -->
+                            <div class="flex items-center gap-1.5 md:hidden flex-wrap">
+                                <button onclick="openEnrollTraineeModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-graduation-cap"></i> إضافة لدورة</button>
                                 ${_mevCanManage() ? `<button onclick="openMeasureEvalChoiceModal('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-teal-700 flex items-center justify-center gap-1.5 hover:bg-teal-50 hover:border-teal-300 transition-colors"><i class="ph ph-ruler"></i> قياس وتقييم</button>` : ''}
                                 <button onclick="editRegistryTrainee('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple"></i> تعديل</button>
                                 <button onclick="deleteRegistryTrainee('${trainee.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center justify-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash"></i> حذف</button>
@@ -22368,7 +22435,7 @@
             const base = filled
                 ? `text-white font-semibold ${colorClasses}`
                 : `glass-icon-btn font-semibold ${colorClasses}`;
-            const style = filled ? ` style="background:linear-gradient(135deg,#0790AC,#056276)"` : '';
+            const style = filled ? ` style="background:linear-gradient(135deg,#0790AC,#056b80)"` : '';
             return `
                 <button onclick="${onclick}" title="${label}"${style}
                     class="h-9 px-2.5 sm:px-3 rounded-lg flex items-center justify-center gap-1.5 text-xs transition-colors ${base}">
@@ -23297,7 +23364,7 @@
                     </div>
                     <button onclick="saveMevTemplateInline()"
                       class="w-full mt-4 py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 transition-all"
-                      style="background:linear-gradient(135deg,#0790AC,#056276)">
+                      style="background:linear-gradient(135deg,#0790AC,#056b80)">
                       <i class="ph ph-floppy-disk"></i> حفظ البطاقة والمتابعة
                     </button>
                   </div>`;
@@ -24283,7 +24350,7 @@
     th { background:#0790AC; color:#fff; padding:6px 8px; text-align:center; font-size:11px; }
     td { padding:6px 8px; text-align:center; border-bottom:1px solid #eee; font-size:11px; }
     td:first-child { text-align:right; font-weight:bold; }
-    .score-box { margin-top:14px; background:#f0fbfd; border:1px solid #cdeef4; border-radius:8px; padding:10px 14px; display:flex; justify-content:space-between; font-weight:bold; color:#056276; }
+    .score-box { margin-top:14px; background:#f0fbfd; border:1px solid #cdeef4; border-radius:8px; padding:10px 14px; display:flex; justify-content:space-between; font-weight:bold; color:#056b80; }
     @media print { body { padding:0; } }
 </style></head><body>
 <h2>تقرير تقييم مهارة سريرية</h2>
@@ -25437,29 +25504,22 @@
                     </div>
                 </div>` : '';
 
+            if (typeof _mbxMountPersonHeader === 'function') {
+                _mbxMountPersonHeader('trainer', trainer);
+            }
             panel.innerHTML = `
-                <div class="p-5 border-b border-white/40" style="background: linear-gradient(135deg, rgba(7,144,172,0.06) 0%, rgba(255,255,255,0.3) 100%);">
+                <div class="p-4 border-b border-white/40" style="background: linear-gradient(135deg, rgba(7,144,172,0.06) 0%, rgba(255,255,255,0.3) 100%);">
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 mb-0.5 flex-wrap">
-                                <button onclick="${trainer.authUid ? `openAccountInfoModal('trainer','${trainer.id}')` : `createTrainerAuthAccount('${trainer.id}')`}" 
-                                    class="w-3 h-3 rounded-full shrink-0 ${trainer.authUid ? 'bg-green-500 hover:scale-125' : 'bg-red-400 hover:scale-125 hover:bg-red-500'} cursor-pointer transition-transform ring-1 ring-white shadow-sm"
-                                    title="${trainer.authUid ? 'لديه حساب دخول — اضغط للتفاصيل' : 'اضغط هنا لإنشاء حساب'}"></button>
-                                <h3 class="text-lg font-bold text-gray-800">${escapeHtml(trainer.nameAr)}</h3>
-                                <!-- أزرار الإجراءات — كبير: بجانب الاسم -->
-                                <div class="items-center gap-1 hidden md:flex">
-                                    <button onclick="openTrainerQRModal('${trainer.id}')" class="glass-icon-btn px-2 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1 hover:bg-primary/10 transition-colors"><i class="ph ph-qr-code text-sm"></i> QR</button>
-                                    ${trainer.authUid ? `<button data-reset-pwd-btn="trainer_${trainer.id}" onclick="sendPasswordResetHeader('trainer','${trainer.id}')" class="glass-icon-btn px-2 py-1.5 rounded-xl text-xs font-semibold text-sky-700 flex items-center gap-1 hover:bg-sky-50 hover:border-sky-300 transition-colors"><i class="ph ph-key text-sm"></i> نسيت كلمة المرور</button>` : ''}
-                                    <button onclick="editRegistryTrainer('${trainer.id}')" class="glass-icon-btn px-2 py-1.5 rounded-xl text-xs font-semibold text-primary flex items-center gap-1 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>
-                                    <button onclick="deleteRegistryTrainer('${trainer.id}')" class="glass-icon-btn px-2 py-1.5 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash text-sm"></i> حذف</button>
-                                </div>
+                            <!-- أزرار الإجراءات — كبير -->
+                            <div class="items-center gap-1.5 hidden md:flex flex-wrap">
+                                ${trainer.authUid ? `<button data-reset-pwd-btn="trainer_${trainer.id}" onclick="sendPasswordResetHeader('trainer','${trainer.id}')" class="glass-icon-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1 hover:bg-primary/10 transition-colors"><i class="ph ph-key text-sm"></i> نسيت كلمة المرور</button>` : ''}
+                                <button onclick="editRegistryTrainer('${trainer.id}')" class="glass-icon-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-primary flex items-center gap-1 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple text-sm"></i> تعديل</button>
+                                <button onclick="deleteRegistryTrainer('${trainer.id}')" class="glass-icon-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center gap-1 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash text-sm"></i> حذف</button>
                             </div>
-                            ${trainer.nameEn ? `<p class="text-sm text-gray-500 mb-1 mr-5 text-right" dir="ltr">${escapeHtml(trainer.nameEn)}</p>` : ''}
-                            <span class="inline-block font-mono text-xs text-primary bg-primary/10 px-2 py-0.5 rounded-lg font-bold mr-5">${trainer.code}</span>
-                            <!-- أزرار الإجراءات للشاشات الصغيرة — تحت الاسم -->
-                            <div class="flex items-center gap-1.5 mt-2 md:hidden flex-wrap">
-                                <button onclick="openTrainerQRModal('${trainer.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-qr-code"></i> QR</button>
-                                ${trainer.authUid ? `<button data-reset-pwd-btn="trainer_${trainer.id}" onclick="sendPasswordResetHeader('trainer','${trainer.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-sky-700 flex items-center justify-center gap-1.5 hover:bg-sky-50 hover:border-sky-300 transition-colors"><i class="ph ph-key"></i> نسيت كلمة المرور</button>` : ''}
+                            <!-- أزرار الإجراءات للشاشات الصغيرة -->
+                            <div class="flex items-center gap-1.5 md:hidden flex-wrap">
+                                ${trainer.authUid ? `<button data-reset-pwd-btn="trainer_${trainer.id}" onclick="sendPasswordResetHeader('trainer','${trainer.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-key"></i> نسيت كلمة المرور</button>` : ''}
                                 <button onclick="editRegistryTrainer('${trainer.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-primary flex items-center justify-center gap-1.5 hover:bg-primary/10 transition-colors"><i class="ph ph-pencil-simple"></i> تعديل</button>
                                 <button onclick="deleteRegistryTrainer('${trainer.id}')" class="flex-1 glass-icon-btn py-2 rounded-xl text-xs font-semibold text-red-500 flex items-center justify-center gap-1.5 hover:bg-red-50 hover:border-red-300 transition-colors"><i class="ph ph-trash"></i> حذف</button>
                             </div>
@@ -26062,7 +26122,7 @@
 
                 <button id="paperCorrectionRunOcrBtn" onclick="startPaperCorrectionOCR()" disabled
                     class="w-full py-2.5 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 opacity-40 cursor-not-allowed"
-                    style="background:linear-gradient(135deg,#0790AC,#056276)">
+                    style="background:linear-gradient(135deg,#0790AC,#056b80)">
                     <i class="ph ph-magic-wand"></i> بدء القراءة الآلية للإجابات
                 </button>
 
@@ -26109,7 +26169,7 @@
                      بنسخة النظام آلياً، يحسب العلامة المستحقة، ويعرض نتيجة كل سؤال أسفل هذا الزر مباشرة -->
                 <button id="paperCorrectionUnifiedCompareBtn" onclick="startPaperCorrectionUnifiedComparison()"
                     class="w-full py-2.5 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2"
-                    style="background:linear-gradient(135deg,#0790AC,#056276)" title="مقارنة النسخة المفرَّغة بنسخة النظام وحساب العلامة">
+                    style="background:linear-gradient(135deg,#0790AC,#056b80)" title="مقارنة النسخة المفرَّغة بنسخة النظام وحساب العلامة">
                     <i class="ph ph-calculator"></i> بدء القراءة الآلية للإجابات (مقارنة وحساب العلامة)
                 </button>
 
@@ -28004,7 +28064,7 @@
                 </div>
                 <div id="paperCorrectionBatchStudentsList" class="space-y-3 mb-3">${studentsHtml}</div>
                 <label class="cursor-pointer w-full py-2.5 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2 mb-2"
-                    style="background:linear-gradient(135deg,#0790AC,#056276)">
+                    style="background:linear-gradient(135deg,#0790AC,#056b80)">
                     <i class="ph ph-file-pdf"></i> رفع عدة ملفات PDF لعدة طلاب معاً (كل ملف = نسخة طالب مستقلة)
                     <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange="capturePaperCorrectionBatchMultiStudentPdfs(event)">
                 </label>
@@ -28015,7 +28075,7 @@
                 <div class="flex items-stretch gap-2">
                     <button id="paperCorrectionBatchStartBtn" onclick="startPaperCorrectionBatchAnalysis()"
                         class="flex-1 py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2"
-                        style="background:linear-gradient(135deg,#0790AC,#056276)">
+                        style="background:linear-gradient(135deg,#0790AC,#056b80)">
                         <i class="ph ph-magic-wand"></i> بدء التحليل
                     </button>
                     <button onclick="startPaperCorrectionManualEntry()"
@@ -29824,7 +29884,7 @@ ${blocksHtml}
                     </div>
                     <div class="p-4 flex items-center justify-center gap-3">
                         <button type="button" id="pcCamSwitch" class="glass-icon-btn px-3 py-2 rounded-xl text-xs font-semibold text-gray-600 flex items-center gap-1"><i class="ph ph-camera-rotate"></i> تبديل</button>
-                        <button type="button" id="pcCamSnap" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5" style="background:linear-gradient(135deg,#0790AC,#056276)"><i class="ph ph-camera text-base"></i> التقاط الصورة</button>
+                        <button type="button" id="pcCamSnap" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5" style="background:linear-gradient(135deg,#0790AC,#056b80)"><i class="ph ph-camera text-base"></i> التقاط الصورة</button>
                     </div>
                 </div>`;
             document.body.appendChild(modal);
@@ -31368,7 +31428,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
                     <div class="flex flex-col gap-2">
                         <button id="paperCorrectionSaveContinueBtn" onclick="savePaperCorrectionSubmission(true)"
                             class="w-full py-2.5 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2"
-                            style="background:linear-gradient(135deg,#0790AC,#056276)">
+                            style="background:linear-gradient(135deg,#0790AC,#056b80)">
                             <i class="ph ph-floppy-disk"></i> حفظ ومتابعة الطالب التالي
                         </button>
                         <button id="paperCorrectionSaveCloseBtn" onclick="savePaperCorrectionSubmission(false)"
@@ -35425,7 +35485,7 @@ ${JSON.stringify(payload, null, 0)}
           <!-- زر الحفظ -->
           <button onclick="emsSaveExam('${pk||''}','${ck||''}')"
             class="w-full py-3 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2 transition-all"
-            style="background:linear-gradient(135deg,#0790AC,#056276)">
+            style="background:linear-gradient(135deg,#0790AC,#056b80)">
             <i class="ph ph-floppy-disk"></i> حفظ الامتحان
           </button>
 
@@ -35699,7 +35759,7 @@ ${JSON.stringify(payload, null, 0)}
           <div class="flex gap-2">
             <button onclick="emsSaveQuestion('${type}', ${editIdx})"
               class="flex-1 py-2.5 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2"
-              style="background:linear-gradient(135deg,#0790AC,#056276)">
+              style="background:linear-gradient(135deg,#0790AC,#056b80)">
               <i class="ph ph-floppy-disk"></i> حفظ السؤال
             </button>
             <button onclick="document.getElementById('emsQModal').remove()"
@@ -39579,7 +39639,7 @@ ${questionsHtml}
             <div style="background:#ffffff;border-radius:24px;max-width:480px;width:100%;padding:22px 20px;box-shadow:0 24px 64px rgba(0,0,0,0.28);border:1px solid rgba(7,144,172,0.18);">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
                     <div style="display:flex;align-items:center;gap:10px;">
-                        <div style="width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">
+                        <div style="width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#0790AC,#056b80);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">
                             <i class="ph ph-video-camera"></i>
                         </div>
                         <div>
@@ -39646,7 +39706,7 @@ ${questionsHtml}
                     <button type="button" id="acGateCancelBtn" style="flex:1;padding:12px;border-radius:14px;border:1.5px solid #cbd5e1;background:#f8fafc;color:#475569;font-weight:800;font-size:13px;cursor:pointer;">
                         إلغاء
                     </button>
-                    <button type="button" id="acGateStartBtn" disabled style="flex:2;padding:12px;border-radius:14px;border:none;background:linear-gradient(135deg,#0790AC,#056276);color:#fff;font-weight:900;font-size:14px;cursor:not-allowed;opacity:0.5;transition:all 0.2s;">
+                    <button type="button" id="acGateStartBtn" disabled style="flex:2;padding:12px;border-radius:14px;border:none;background:linear-gradient(135deg,#0790AC,#056b80);color:#fff;font-weight:900;font-size:14px;cursor:not-allowed;opacity:0.5;transition:all 0.2s;">
                         <i class="ph ph-play-circle" style="margin-left:6px;"></i> ابدأ الامتحان الآن
                     </button>
                 </div>
@@ -42042,7 +42102,7 @@ ${questionsHtml}
 
 <!-- ② نافذة الاتصال الوارد (ملء الشاشة على الموبايل والكمبيوتر) -->
 <div id="webrtcIncomingModal" class="hidden fixed inset-0 z-[10020] flex flex-col items-center justify-between py-16 px-6 text-white"
-     style="background:linear-gradient(160deg,#0f172a 0%,#056276 55%,#0790AC 100%); backdrop-filter:blur(16px);">
+     style="background:linear-gradient(160deg,#0f172a 0%,#056b80 55%,#0790AC 100%); backdrop-filter:blur(16px);">
     <div class="flex flex-col items-center text-center gap-2 mt-4">
         <span class="text-xs tracking-wider uppercase text-white/70 font-semibold">MedBox. Edu</span>
         <p class="text-sm text-white/85 font-medium" id="webrtcIncomingCallType">اتصال صوتي وارد…</p>
@@ -49444,6 +49504,399 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
     }, 1000);
     document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => { try { window.renderActiveLecturesCard(); } catch (_) {} }, 1200);
+    });
+})();
+</script>
+
+
+<script>
+// ═══ Pull-to-Refresh (سحب للأسفل عند بداية الصفحة لتحديث البرنامج) ═══
+(function () {
+    'use strict';
+
+    const TRIGGER_PX = 76;     // المسافة بعد التخميد لتفعيل التحديث
+    const MAX_PULL_PX = 115;
+    const DAMPING = 0.52;
+    const LEFT_EDGE_GUARD = 28; // تجنب التعارض مع إيماءة السحب للخلف
+
+    let tracking = false;
+    let cancelled = false;
+    let refreshing = false;
+    let startX = 0;
+    let startY = 0;
+    let pullDist = 0;
+    let indicator = null;
+    let labelEl = null;
+    let iconEl = null;
+    let activeScroller = null;
+
+    function _ensureIndicator() {
+        if (indicator) return indicator;
+        indicator = document.createElement('div');
+        indicator.id = 'mbxPullToRefreshIndicator';
+        indicator.setAttribute('aria-hidden', 'true');
+        indicator.style.cssText = [
+            'position:fixed',
+            'top:0',
+            'left:50%',
+            'transform:translate3d(-50%,-72px,0) scale(0.9)',
+            'height:40px',
+            'padding:0 16px',
+            'border-radius:9999px',
+            'background:rgba(255,255,255,0.96)',
+            'box-shadow:0 8px 24px rgba(15,23,42,0.18)',
+            'border:1px solid rgba(148,163,184,0.35)',
+            'display:flex',
+            'align-items:center',
+            'gap:8px',
+            'z-index:10095',
+            'pointer-events:none',
+            'opacity:0',
+            'transition:transform 0.18s ease, opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease',
+            'color:#334155',
+            'font-family:Cairo,sans-serif',
+            'font-size:13px',
+            'font-weight:700',
+            'white-space:nowrap',
+            'direction:rtl'
+        ].join(';');
+
+        iconEl = document.createElement('i');
+        iconEl.className = 'ph ph-arrow-down text-lg';
+        iconEl.style.transition = 'transform 0.16s ease';
+
+        labelEl = document.createElement('span');
+        labelEl.textContent = 'اسحب للتحديث';
+
+        indicator.appendChild(iconEl);
+        indicator.appendChild(labelEl);
+        document.body.appendChild(indicator);
+        return indicator;
+    }
+
+    function _resetIndicator() {
+        if (!indicator) return;
+        indicator.style.transition = 'transform 0.2s ease, opacity 0.2s ease, background-color 0.15s ease, color 0.15s ease';
+        indicator.style.opacity = '0';
+        indicator.style.transform = 'translate3d(-50%,-72px,0) scale(0.9)';
+        indicator.style.backgroundColor = 'rgba(255,255,255,0.96)';
+        indicator.style.color = '#334155';
+        if (iconEl) {
+            iconEl.className = 'ph ph-arrow-down text-lg';
+            iconEl.style.transform = 'rotate(0deg)';
+        }
+        if (labelEl) labelEl.textContent = 'اسحب للتحديث';
+    }
+
+    function _isVisible(el) {
+        if (!el) return false;
+        if (el.classList && el.classList.contains('hidden')) return false;
+        const cs = window.getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0;
+    }
+
+    function _hasOpenModal() {
+        const overlays = document.querySelectorAll('.fixed.inset-0');
+        for (const el of overlays) {
+            if (el.id === 'mbxSwipeBackIndicator' || el.id === 'mbxPullToRefreshIndicator') continue;
+            if (_isVisible(el) && (parseFloat(window.getComputedStyle(el).zIndex) || 0) >= 50) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function _findScrollableAncestors(target) {
+        const scrollers = [];
+        let el = target && target.nodeType === 1 ? target : null;
+        while (el && el !== document.body && el !== document.documentElement) {
+            const cs = window.getComputedStyle(el);
+            const oy = cs.overflowY;
+            if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 2) {
+                scrollers.push(el);
+            }
+            el = el.parentElement;
+        }
+        return scrollers;
+    }
+
+    function _isAtTop(target) {
+        if ((window.scrollY || document.documentElement.scrollTop || 0) > 1) return false;
+        const mainArea = document.getElementById('mainContentArea');
+        if (mainArea && mainArea.scrollTop > 1) return false;
+        const scrollers = _findScrollableAncestors(target);
+        for (const sc of scrollers) {
+            if (sc.scrollTop > 1) return false;
+        }
+        return true;
+    }
+
+    function _doRefresh() {
+        if (refreshing) return;
+        refreshing = true;
+        const el = _ensureIndicator();
+        el.style.transition = 'transform 0.18s ease, opacity 0.18s ease, background-color 0.15s ease, color 0.15s ease';
+        el.style.opacity = '1';
+        el.style.transform = 'translate3d(-50%,18px,0) scale(1)';
+        el.style.backgroundColor = '#0284c7';
+        el.style.color = '#ffffff';
+        if (iconEl) {
+            iconEl.className = 'ph ph-circle-notch text-lg animate-spin';
+            iconEl.style.transform = 'rotate(0deg)';
+        }
+        if (labelEl) labelEl.textContent = 'جارٍ تحديث البرنامج...';
+
+        setTimeout(() => {
+            try {
+                window.location.reload();
+            } catch (_) {
+                window.location.href = window.location.href;
+            }
+        }, 380);
+    }
+
+    // منع تداخل التحديث الأصلي للمتصفح مع المؤشر المخصص
+    document.addEventListener('DOMContentLoaded', () => {
+        const mainArea = document.getElementById('mainContentArea');
+        if (mainArea) mainArea.style.overscrollBehaviorY = 'contain';
+    });
+
+    document.addEventListener('touchstart', function (e) {
+        if (refreshing || !e.touches || e.touches.length !== 1) {
+            tracking = false;
+            return;
+        }
+        const t = e.touches[0];
+        if (t.clientX <= LEFT_EDGE_GUARD) { tracking = false; return; }
+        if (_hasOpenModal()) { tracking = false; return; }
+        const target = e.target;
+        if (target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) {
+            tracking = false;
+            return;
+        }
+        if (!_isAtTop(target)) {
+            tracking = false;
+            return;
+        }
+        const scrollers = _findScrollableAncestors(target);
+        activeScroller = scrollers[0] || document.getElementById('mainContentArea') || document.scrollingElement;
+        tracking = true;
+        cancelled = false;
+        startX = t.clientX;
+        startY = t.clientY;
+        pullDist = 0;
+        const el = _ensureIndicator();
+        el.style.transition = 'none';
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (e) {
+        if (!tracking || cancelled || refreshing || !e.touches || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const rawDx = Math.abs(t.clientX - startX);
+        const rawDy = t.clientY - startY;
+
+        if (rawDy < -4 || (rawDx > 22 && rawDx > Math.max(0, rawDy) * 0.85)) {
+            cancelled = true;
+            _resetIndicator();
+            return;
+        }
+        if (activeScroller && activeScroller.scrollTop > 2) {
+            cancelled = true;
+            _resetIndicator();
+            return;
+        }
+        if ((window.scrollY || 0) > 2) {
+            cancelled = true;
+            _resetIndicator();
+            return;
+        }
+        if (rawDy <= 10) return;
+
+        pullDist = Math.min(MAX_PULL_PX, rawDy * DAMPING);
+        const progress = Math.min(1, pullDist / TRIGGER_PX);
+        const el = _ensureIndicator();
+        el.style.opacity = String(Math.min(1, 0.25 + progress * 0.75));
+        const ty = -54 + pullDist;
+        el.style.transform = `translate3d(-50%,${ty}px,0) scale(${0.9 + progress * 0.1})`;
+
+        if (pullDist >= TRIGGER_PX) {
+            el.style.backgroundColor = '#0284c7';
+            el.style.color = '#ffffff';
+            if (iconEl) iconEl.style.transform = 'rotate(180deg)';
+            if (labelEl) labelEl.textContent = 'أفلت لتحديث البرنامج';
+        } else {
+            el.style.backgroundColor = 'rgba(255,255,255,0.96)';
+            el.style.color = '#334155';
+            if (iconEl) iconEl.style.transform = `rotate(${Math.round(progress * 140)}deg)`;
+            if (labelEl) labelEl.textContent = 'اسحب للتحديث';
+        }
+    }, { passive: true });
+
+    function _finishTouch() {
+        if (!tracking) return;
+        const shouldRefresh = !cancelled && !refreshing && pullDist >= TRIGGER_PX;
+        tracking = false;
+        cancelled = false;
+        pullDist = 0;
+        activeScroller = null;
+        if (shouldRefresh) {
+            _doRefresh();
+        } else if (!refreshing) {
+            _resetIndicator();
+        }
+    }
+
+    document.addEventListener('touchend', _finishTouch, { passive: true });
+    document.addEventListener('touchcancel', _finishTouch, { passive: true });
+})();
+</script>
+
+
+<!-- ═══════════ محرك دمج هيدرات الأنظمة وملفات المتدربين/المدربين في الشريط العلوي ═══════════ -->
+<script>
+(function () {
+    const EXCLUDED_VIEWS = new Set(['comingSoonView', 'settingsHintView', 'chatView']);
+    const headerHomes = new Map();
+    let currentDockedEl = null;
+    let currentPersonBar = null;
+
+    function _getHeaderElForView(viewId) {
+        if (!viewId || EXCLUDED_VIEWS.has(viewId)) return null;
+        const view = document.getElementById(viewId);
+        if (!view) return null;
+        if (viewId === 'studentPediaView') {
+            const firstWrap = view.firstElementChild;
+            return firstWrap ? firstWrap.firstElementChild : null;
+        }
+        return view.firstElementChild;
+    }
+
+    function _restoreDockedHeader() {
+        if (currentDockedEl && headerHomes.has(currentDockedEl)) {
+            const home = headerHomes.get(currentDockedEl);
+            currentDockedEl.classList.remove('mbx-docked-header');
+            currentDockedEl.classList.remove('hidden');
+            if (home.parent && home.parent.isConnected) {
+                if (home.nextSibling && home.nextSibling.parentNode === home.parent) {
+                    home.parent.insertBefore(currentDockedEl, home.nextSibling);
+                } else {
+                    home.parent.insertBefore(currentDockedEl, home.parent.firstChild);
+                }
+            }
+        }
+        currentDockedEl = null;
+    }
+
+    function _removePersonBar() {
+        if (currentPersonBar && currentPersonBar.parentNode) {
+            currentPersonBar.parentNode.removeChild(currentPersonBar);
+        }
+        currentPersonBar = null;
+    }
+
+    window._mbxSyncHeaderForView = function (viewId) {
+        const slot = document.getElementById('mainHeaderSlot');
+        if (!slot) return;
+
+        if (viewId !== 'traineesRegistryView' && viewId !== 'trainersRegistryView') {
+            _removePersonBar();
+        } else {
+            const isTrainee = viewId === 'traineesRegistryView';
+            const detailPanel = document.getElementById(isTrainee ? 'traineeDetailPanel' : 'trainerDetailPanel');
+            if (detailPanel && !detailPanel.classList.contains('hidden')) {
+                const hdrRow = document.getElementById(isTrainee ? 'traineesRegistryHeaderRow' : 'trainersRegistryHeaderRow');
+                if (hdrRow) hdrRow.classList.add('hidden');
+                return;
+            }
+        }
+
+        _removePersonBar();
+        _restoreDockedHeader();
+
+        const hdrEl = _getHeaderElForView(viewId);
+        if (!hdrEl) return;
+
+        if (!headerHomes.has(hdrEl)) {
+            headerHomes.set(hdrEl, { parent: hdrEl.parentNode, nextSibling: hdrEl.nextSibling });
+        }
+        hdrEl.classList.remove('hidden');
+        hdrEl.classList.add('mbx-docked-header');
+        slot.appendChild(hdrEl);
+        currentDockedEl = hdrEl;
+    };
+
+    window._mbxMountPersonHeader = function (type, person) {
+        const slot = document.getElementById('mainHeaderSlot');
+        if (!slot || !person) return;
+
+        _restoreDockedHeader();
+        _removePersonBar();
+
+        const hdrRowId = type === 'trainee' ? 'traineesRegistryHeaderRow' : 'trainersRegistryHeaderRow';
+        const hdrRow = document.getElementById(hdrRowId);
+        if (hdrRow) hdrRow.classList.add('hidden');
+
+        const isTrainee = type === 'trainee';
+        const qrElId = isTrainee ? `traineeHeaderQR_${person.id}` : `trainerHeaderQR_${person.id}`;
+        const qrOnClick = isTrainee ? `openTraineeQRModal('${person.id}')` : `openTrainerQRModal('${person.id}')`;
+        const dotOnClick = person.authUid
+            ? `openAccountInfoModal('${type}','${person.id}')`
+            : (isTrainee ? `createTraineeAuthAccount('${person.id}')` : `createTrainerAuthAccount('${person.id}')`);
+        const dotClass = person.authUid
+            ? 'bg-green-500 hover:scale-125'
+            : 'bg-red-400 hover:scale-125 hover:bg-red-500';
+        const dotTitle = person.authUid ? 'لديه حساب دخول — اضغط للتفاصيل' : 'اضغط هنا لإنشاء حساب';
+        const nameEnHtml = person.nameEn
+            ? `<p class="text-xs sm:text-sm text-gray-500 truncate text-right" dir="ltr">${escapeHtml(person.nameEn)}</p>`
+            : '';
+
+        const bar = document.createElement('div');
+        bar.id = 'mbxPersonHeaderBar';
+        bar.className = 'mbx-person-header-bar';
+        bar.innerHTML = `
+            <div class="mbx-person-names">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button onclick="${dotOnClick}"
+                        class="w-3 h-3 rounded-full shrink-0 ${dotClass} cursor-pointer transition-transform ring-1 ring-white shadow-sm"
+                        title="${dotTitle}"></button>
+                    <h3 class="text-base sm:text-lg font-bold text-gray-800 truncate">${escapeHtml(person.nameAr || '')}</h3>
+                </div>
+                ${nameEnHtml}
+            </div>
+            <div class="mbx-person-qr-col">
+                <div id="${qrElId}" class="w-10 h-10 rounded-lg bg-white border border-gray-200/80 shadow-sm flex items-center justify-center overflow-hidden cursor-pointer hover:shadow-md transition-shadow shrink-0"
+                    title="عرض رمز QR بالحجم الكامل" onclick="${qrOnClick}"></div>
+                <span class="font-mono text-[10px] leading-tight text-primary bg-primary/10 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">${escapeHtml(person.code || '')}</span>
+            </div>
+        `;
+        slot.appendChild(bar);
+        currentPersonBar = bar;
+
+        if (!isTrainee && typeof QRCode !== 'undefined') {
+            setTimeout(() => {
+                const el = document.getElementById(qrElId);
+                if (el) {
+                    el.innerHTML = '';
+                    new QRCode(el, {
+                        text: getTrainerProfileURL(person.id),
+                        width: 38,
+                        height: 38,
+                        colorDark: '#0790AC',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                }
+            }, 50);
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+            const visible = document.getElementById('dashboardView');
+            if (visible && !visible.classList.contains('hidden')) {
+                window._mbxSyncHeaderForView('dashboardView');
+            }
+        }, 0);
     });
 })();
 </script>
