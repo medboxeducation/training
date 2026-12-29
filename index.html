@@ -372,14 +372,31 @@
             width: 7px; height: 7px; border-radius: 999px; background: #fff;
             animation: liveRecPulse 1s ease-in-out infinite;
         }
-        /* شريط أدوات السبورة البيضاء */
+        /* شريط أدوات السبورة البيضاء — عمودي قابل للطي والتمدد فوق زر ملء الشاشة */
         #liveWhiteboardToolbar {
-            position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-            z-index: 25; display: flex; align-items: center; gap: 8px;
-            background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
-            padding: 6px 10px; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,0.18);
-            border: 1px solid rgba(255,255,255,0.6);
+            position: absolute; bottom: 56px; right: 12px;
+            z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 6px;
         }
+        #wbToolbarPalettePanel {
+            display: flex; flex-direction: column; align-items: center; gap: 7px;
+            background: rgba(255,255,255,0.94); backdrop-filter: blur(10px);
+            padding: 8px 6px; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.7);
+            transition: all 0.22s ease;
+            overflow: hidden;
+        }
+        #wbToolbarPalettePanel.wb-collapsed {
+            display: none !important;
+        }
+        #wbToolbarToggleBtn {
+            width: 36px; height: 36px; border-radius: 999px;
+            background: rgba(7,144,172,0.92); color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 4px 14px rgba(7,144,172,0.35);
+            border: 1px solid rgba(255,255,255,0.45);
+            cursor: pointer; transition: transform 0.16s ease, background 0.16s ease;
+        }
+        #wbToolbarToggleBtn:hover { background: #056b80; transform: scale(1.06); }
         .wb-color-dot {
             width: 20px; height: 20px; border-radius: 999px; cursor: pointer;
             border: 2px solid rgba(255,255,255,0.9); box-shadow: 0 0 0 1px rgba(0,0,0,0.12);
@@ -3427,79 +3444,40 @@
             ══════════════════════════════════════════════════════════ -->
             <div id="liveSessionView" class="hidden min-h-full flex flex-col animate-[fadeIn_0.3s_ease-in-out]">
                 <!-- هيدر الجلسة -->
-                <div class="glass-panel rounded-2xl p-3 md:p-4 mb-4 flex flex-wrap items-center gap-3 relative">
-                    <div class="w-11 h-11 rounded-xl glass-icon-tile flex items-center justify-center text-primary text-xl shrink-0 relative">
+                <div class="glass-panel rounded-2xl p-3 md:p-3.5 mb-3 flex items-center gap-3 relative">
+                    <div class="w-10 h-10 rounded-xl glass-icon-tile flex items-center justify-center text-primary text-xl shrink-0 relative">
                         <i class="ph ph-broadcast"></i>
-                        <span class="absolute -top-1 -left-1 w-3 h-3 rounded-full bg-red-500 live-pulse-dot"></span>
+                        <span class="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-red-500 live-pulse-dot"></span>
                     </div>
 
-                    <!-- معلومات الدورة: للجميع -->
+                    <!-- السطر الأول: اسم البرنامج أو عنوان الجلسة | السطر الثاني: رمز الدورة + اسم الدورة + مباشر + عدد المشاركين -->
                     <div class="min-w-0 flex-1">
-                        <!-- عنوان الجلسة: على الشاشات الصغيرة يظهر أولاً، أعلى رمز الجلسة -->
-                        <p id="liveSessionTitleMobile" class="lg:hidden text-sm font-bold text-gray-800 truncate">—</p>
-
-                        <div class="flex items-center gap-2 mt-0.5 lg:mt-0">
-                            <span id="liveSessionCourseCode" class="font-mono text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">—</span>
-                            <!-- شارة "مباشر": بجانب رمز الجلسة على الشاشات الكبيرة فقط؛ على الصغيرة تنتقل أسفل اسم البرنامج -->
-                            <span class="hidden lg:flex items-center gap-1 text-[10px] font-bold text-red-500 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
+                        <p id="liveSessionProgramTitle" class="text-sm sm:text-base font-bold text-gray-800 truncate leading-snug">اسم البرنامج</p>
+                        <span id="liveSessionTitleDesktop" class="hidden">—</span>
+                        <span id="liveSessionTitleMobile" class="hidden">—</span>
+                        <div class="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
+                            <span id="liveSessionCourseCode" class="font-mono text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full hidden">—</span>
+                            <span id="liveSessionCourseName" class="text-[11px] font-semibold text-gray-600 truncate max-w-[200px] hidden">—</span>
+                            <span class="flex items-center gap-1 text-[10px] font-bold text-red-500 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full shrink-0">
                                 <span class="w-1.5 h-1.5 rounded-full bg-red-500 live-pulse-dot"></span> مباشر
                             </span>
-                        </div>
-                        <p id="liveSessionProgramTitle" class="text-sm font-bold text-gray-800 truncate mt-0.5">اسم البرنامج</p>
-
-                        <!-- على الشاشات الصغيرة: شارة "مباشر" + عدد المشاركين + زر الخروج (لغير الأدمن) أقصى يسار الصف -->
-                        <div class="lg:hidden flex items-center gap-2 mt-1.5">
-                            <span class="flex items-center gap-1 text-[10px] font-bold text-red-500 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-                                <span class="w-1.5 h-1.5 rounded-full bg-red-500 live-pulse-dot"></span> مباشر
+                            <span class="glass-element rounded-full px-2 py-0.5 flex items-center gap-1 shrink-0 text-[11px] font-bold text-gray-700" title="عدد المشاركين">
+                                <i class="ph ph-users text-primary text-xs"></i>
+                                <span id="liveSessionParticipantsCount">0</span>
+                                <span id="liveSessionParticipantsCountMobile" class="hidden">0</span>
                             </span>
-                            <div class="glass-element rounded-xl px-2.5 py-1 flex items-center gap-1.5 shrink-0">
-                                <i class="ph ph-users text-primary text-sm"></i>
-                                <span id="liveSessionParticipantsCountMobile" class="text-xs font-bold text-gray-700">0</span>
-                            </div>
-                            <!-- زر الخروج من الجلسة لغير الأدمن: أقصى يسار الصف الرابع (الشاشات الصغيرة) -->
-                            <button onclick="confirmLeaveLiveSession()" class="non-admin-only-mobile mr-auto w-8 h-8 rounded-full items-center justify-center text-red-500 bg-red-50 border border-red-200 hover:bg-red-100 shrink-0" title="الخروج من الجلسة">
-                                <i class="ph ph-sign-out text-base"></i>
-                            </button>
                         </div>
                     </div>
 
-                    <!-- عنوان الجلسة: يتمركز في منتصف الهيدر على الشاشات الكبيرة فقط -->
-                    <p id="liveSessionTitleDesktop" class="hidden lg:block lg:absolute lg:left-1/2 lg:-translate-x-1/2 text-sm font-bold text-gray-800 max-w-[38%] truncate text-center">—</p>
+                    <!-- زر الخروج من الجلسة (لغير الأدمن) -->
+                    <button onclick="confirmLeaveLiveSession()" class="non-admin-only-desktop non-admin-only-mobile glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:!bg-red-50 hover:!border-red-300 hover:!text-red-600 shrink-0" title="الخروج من الجلسة">
+                        <i class="ph ph-sign-out text-lg"></i>
+                    </button>
 
-                    <!-- عدد المشاركين: يظهر في الهيدر على الشاشات الكبيرة فقط (على الصغيرة ينتقل أسفل اسم البرنامج) -->
-                    <div class="hidden lg:flex glass-element rounded-xl px-3 py-1.5 items-center gap-2 shrink-0">
-                        <i class="ph ph-users text-primary"></i>
-                        <span id="liveSessionParticipantsCount" class="text-sm font-bold text-gray-700">0</span>
-                    </div>
-
-                    <!-- زر الخروج من الجلسة (نسخة الشاشات الكبيرة): ضمن صف الهيدر — يظهر لغير الأدمن (متدرب / مدرب / ضيف) -->
-                    <div class="non-admin-only-desktop items-center shrink-0">
-                        <button onclick="confirmLeaveLiveSession()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:!bg-red-50 hover:!border-red-300 hover:!text-red-600" title="الخروج من الجلسة">
-                            <i class="ph ph-sign-out text-lg"></i>
-                        </button>
-                    </div>
-
-                    <!-- أزرار الأدمن فقط: على الشاشات الصغيرة تنزل كصف مستقل أسفل عنوان الجلسة، وعلى الشاشات الكبيرة تبقى ضمن الهيدر -->
-                    <div class="admin-only w-full lg:w-auto order-3 lg:order-none flex items-center justify-center lg:justify-start gap-1.5 flex-wrap shrink-0 pt-2 mt-1 border-t border-white/40 lg:border-0 lg:pt-0 lg:mt-0">
-                        <button id="liveMuteAllBtn" onclick="toggleMuteAll()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center" title="كتم صوت الجميع">
-                            <i class="ph ph-speaker-simple-slash text-lg"></i>
-                        </button>
-                        <button id="liveScreenShareBtn" onclick="toggleScreenShareLive()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center" title="مشاركة الشاشة">
-                            <i class="ph ph-monitor-arrow-up text-lg"></i>
-                        </button>
-                        <button id="liveVideoShareBtn" onclick="toggleVideoShareLive()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center" title="مشاركة فيديو">
-                            <i class="ph ph-video-camera text-lg"></i>
-                        </button>
-                        <button id="liveWhiteboardBtn" onclick="toggleWhiteboardLive()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center" title="السبورة البيضاء">
-                            <i class="ph ph-chalkboard text-lg"></i>
-                        </button>
-                        <button id="liveRecordBtn" onclick="toggleLiveRecording()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center" title="تسجيل الجلسة (محلياً)">
-                            <i class="ph ph-record text-lg"></i>
-                        </button>
-                        <button onclick="confirmEndLiveSession()" class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:!bg-red-50 hover:!border-red-300 hover:!text-red-600" title="إنهاء الجلسة">
-                            <i class="ph ph-phone-disconnect text-lg"></i>
-                        </button>
-                    </div>
+                    <!-- زر إنهاء الجلسة (للأدمن فقط) -->
+                    <button onclick="confirmEndLiveSession()" class="admin-only glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:!bg-red-50 hover:!border-red-300 hover:!text-red-600 shrink-0" title="إنهاء الجلسة">
+                        <i class="ph ph-phone-disconnect text-lg"></i>
+                    </button>
                 </div>
 
                 <!-- جسم الجلسة: بطاقات المشاركون + مقبض تعريض/تضييق + لوحة العرض + مقبض تعريض/تضييق + قسم الدردشة الجماعية -->
@@ -3529,22 +3507,27 @@
                                 </span>
                             </div>
 
-                            <!-- شريط أدوات السبورة البيضاء (يظهر فقط عند تفعيل السبورة، وللأدمن/المدرب فقط أدوات الرسم) -->
+                            <!-- شريط أدوات السبورة البيضاء العمودي (قابل للطي والتمدد فوق زر ملء الشاشة) -->
                             <div id="liveWhiteboardToolbar" class="hidden admin-only">
-                                <span class="wb-color-dot active" data-color="#0f172a" style="background:#0f172a" onclick="setWhiteboardColor('#0f172a', this)"></span>
-                                <span class="wb-color-dot" data-color="#ef4444" style="background:#ef4444" onclick="setWhiteboardColor('#ef4444', this)"></span>
-                                <span class="wb-color-dot" data-color="#0790AC" style="background:#0790AC" onclick="setWhiteboardColor('#0790AC', this)"></span>
-                                <span class="wb-color-dot" data-color="#16a34a" style="background:#16a34a" onclick="setWhiteboardColor('#16a34a', this)"></span>
-                                <span class="wb-color-dot" data-color="#f59e0b" style="background:#f59e0b" onclick="setWhiteboardColor('#f59e0b', this)"></span>
-                                <span class="w-px h-5 bg-gray-300 mx-0.5"></span>
-                                <button onclick="setWhiteboardTool('pen')" id="wbToolPenBtn" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-600 live-toggle-active" title="قلم">
-                                    <i class="ph ph-pencil-simple text-sm"></i>
-                                </button>
-                                <button onclick="setWhiteboardTool('eraser')" id="wbToolEraserBtn" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-600" title="ممحاة">
-                                    <i class="ph ph-eraser text-sm"></i>
-                                </button>
-                                <button onclick="clearWhiteboardLive()" class="w-7 h-7 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50" title="مسح الكل">
-                                    <i class="ph ph-trash text-sm"></i>
+                                <div id="wbToolbarPalettePanel">
+                                    <span class="wb-color-dot active" data-color="#0f172a" style="background:#0f172a" onclick="setWhiteboardColor('#0f172a', this)"></span>
+                                    <span class="wb-color-dot" data-color="#ef4444" style="background:#ef4444" onclick="setWhiteboardColor('#ef4444', this)"></span>
+                                    <span class="wb-color-dot" data-color="#0790AC" style="background:#0790AC" onclick="setWhiteboardColor('#0790AC', this)"></span>
+                                    <span class="wb-color-dot" data-color="#16a34a" style="background:#16a34a" onclick="setWhiteboardColor('#16a34a', this)"></span>
+                                    <span class="wb-color-dot" data-color="#f59e0b" style="background:#f59e0b" onclick="setWhiteboardColor('#f59e0b', this)"></span>
+                                    <span class="h-px w-5 bg-gray-300 my-0.5"></span>
+                                    <button onclick="setWhiteboardTool('pen')" id="wbToolPenBtn" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-600 live-toggle-active" title="قلم">
+                                        <i class="ph ph-pencil-simple text-sm"></i>
+                                    </button>
+                                    <button onclick="setWhiteboardTool('eraser')" id="wbToolEraserBtn" class="w-7 h-7 rounded-full flex items-center justify-center text-gray-600" title="ممحاة">
+                                        <i class="ph ph-eraser text-sm"></i>
+                                    </button>
+                                    <button onclick="clearWhiteboardLive()" class="w-7 h-7 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50" title="مسح الكل">
+                                        <i class="ph ph-trash text-sm"></i>
+                                    </button>
+                                </div>
+                                <button type="button" id="wbToolbarToggleBtn" onclick="toggleWhiteboardToolbarPanel()" title="إخفاء / إظهار ألوان وأدوات الكتابة">
+                                    <i id="wbToolbarToggleIcon" class="ph ph-palette text-lg"></i>
                                 </button>
                             </div>
 
@@ -3556,6 +3539,24 @@
                             <!-- زر ملء الشاشة: أسفل يمين شاشة المشاركة -->
                             <button id="liveStageFullscreenBtn" onclick="toggleStageFullscreen()" class="absolute bottom-3 right-3 z-20 w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-sm transition-colors" title="ملء الشاشة">
                                 <i class="ph ph-arrows-out text-lg"></i>
+                            </button>
+                        </div>
+                        <!-- شريط أزرار المشاركة والسبورة والتسجيل أسفل شاشة الجلسة -->
+                        <div id="liveBottomControlsBar" class="admin-only flex items-center justify-center gap-2 flex-wrap pt-2 mt-2 border-t border-white/40">
+                            <button id="liveMuteAllBtn" onclick="toggleMuteAll()" class="glass-icon-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="كتم صوت الجميع">
+                                <i class="ph ph-speaker-simple-slash text-base"></i><span class="hidden sm:inline">كتم الكل</span>
+                            </button>
+                            <button id="liveScreenShareBtn" onclick="toggleScreenShareLive()" class="glass-icon-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="مشاركة الشاشة">
+                                <i class="ph ph-monitor-arrow-up text-base"></i><span class="hidden sm:inline">مشاركة الشاشة</span>
+                            </button>
+                            <button id="liveVideoShareBtn" onclick="toggleVideoShareLive()" class="glass-icon-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="مشاركة فيديو">
+                                <i class="ph ph-video-camera text-base"></i><span class="hidden sm:inline">فيديو</span>
+                            </button>
+                            <button id="liveWhiteboardBtn" onclick="toggleWhiteboardLive()" class="glass-icon-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="السبورة البيضاء">
+                                <i class="ph ph-chalkboard text-base"></i><span class="hidden sm:inline">السبورة</span>
+                            </button>
+                            <button id="liveRecordBtn" onclick="toggleLiveRecording()" class="glass-icon-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="تسجيل الجلسة (محلياً)">
+                                <i class="ph ph-record text-base"></i><span class="hidden sm:inline">تسجيل</span>
                             </button>
                         </div>
                     </div>
@@ -7556,6 +7557,31 @@
                 return 'ph-books';
             }
             entries.forEach(([key, program]) => {
+                const realCourses = Array.isArray(program.courses)
+                    ? program.courses.filter(c => c && !c.isModuleRecord)
+                    : [];
+                const coursesCount = realCourses.length;
+                const uniqueStudents = new Set();
+                let fallbackStudents = 0;
+                realCourses.forEach(c => {
+                    if (Array.isArray(c.traineesList) && c.traineesList.length > 0) {
+                        c.traineesList.forEach(n => {
+                            const name = String(n || '').trim();
+                            if (name) uniqueStudents.add(name);
+                        });
+                    } else if (Array.isArray(c.trainees) && c.trainees.length > 0) {
+                        c.trainees.forEach(t => {
+                            const name = String((t && (t.nameAr || t.name)) || t || '').trim();
+                            if (name) uniqueStudents.add(name);
+                        });
+                    } else if (Number(c.traineesCount) > 0) {
+                        fallbackStudents += Number(c.traineesCount);
+                    }
+                });
+                const studentsCount = uniqueStudents.size > 0
+                    ? uniqueStudents.size
+                    : (fallbackStudents > 0 ? fallbackStudents : (Number(program.traineesCount) || 0));
+
                 const gridCard = document.createElement('div');
                 gridCard.className = 'glass-element rounded-[14px] overflow-hidden cursor-pointer hover:border-primary/50 hover:-translate-y-0.5 transition-all flex flex-col';
                 gridCard.dataset.programKey = key;
@@ -7570,13 +7596,18 @@
                                 <h3 class="font-bold text-sm text-gray-800 truncate leading-snug" data-field="title">${escapeHtml(program.title || '')}</h3>
                                 ${program.code ? `<p class="text-[10px] font-mono text-primary/80 font-bold truncate" data-field="code">${escapeHtml(program.code)}</p>` : ''}
                             </div>
+                            <span class="text-green-600 font-semibold flex items-center gap-1 text-[10px] shrink-0"><i class="ph ph-circle-fill text-[6px]"></i> نشط</span>
                         </div>
                         <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                            <span class="text-gray-500 truncate min-w-0">${escapeHtml(program.supervisor || '—')}</span>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <span class="bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 text-[11px]"><i class="ph ph-users-three"></i> ${program.traineesCount || '-'}</span>
-                                <span class="text-green-600 font-semibold flex items-center gap-1 text-[11px]"><i class="ph ph-circle-fill text-[7px]"></i> نشط</span>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 text-[11px]" title="الدورات المسجلة">
+                                    <i class="ph ph-chalkboard-teacher"></i> ${coursesCount} ${coursesCount === 1 ? 'دورة' : 'دورات'}
+                                </span>
+                                <span class="bg-emerald-500/10 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1 text-[11px]" title="عدد الطلاب المسجلين">
+                                    <i class="ph ph-users-three"></i> ${studentsCount} ${studentsCount === 1 ? 'طالب' : 'طلاب'}
+                                </span>
                             </div>
+                            ${program.supervisor ? `<span class="text-gray-500 truncate min-w-0 text-[11px]">${escapeHtml(program.supervisor)}</span>` : ''}
                         </div>
                     </div>
                     <div class="program-actions flex items-center gap-1.5 px-3 py-2 border-t border-white/50 bg-white/25">
@@ -45541,16 +45572,37 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         }
     }
 
+    window.toggleWhiteboardToolbarPanel = function () {
+        const panel = document.getElementById('wbToolbarPalettePanel');
+        const icon  = document.getElementById('wbToolbarToggleIcon');
+        if (!panel) return;
+        const collapsed = panel.classList.toggle('wb-collapsed');
+        if (icon) icon.className = collapsed ? 'ph ph-palette text-lg' : 'ph ph-x text-base';
+    };
+
     function _renderLiveSessionHeader(data) {
         const codeEl  = document.getElementById('liveSessionCourseCode');
+        const courseNameEl = document.getElementById('liveSessionCourseName');
         const progEl  = document.getElementById('liveSessionProgramTitle');
         const titleDesktopEl = document.getElementById('liveSessionTitleDesktop');
         const titleMobileEl  = document.getElementById('liveSessionTitleMobile');
-        if (codeEl) codeEl.textContent = data.courseCode || '—';
-        if (progEl) progEl.textContent = data.programTitle || '—';
-        const sessionTitle = data.sessionTitleAr || '—';
-        if (titleDesktopEl) titleDesktopEl.textContent = sessionTitle;
-        if (titleMobileEl)  titleMobileEl.textContent  = sessionTitle;
+        const sessionTitle = (data.sessionTitleAr || '').trim();
+        const progTitle = (data.programTitle || '').trim();
+        const mainHeading = progTitle || sessionTitle || 'جلسة متزامنة';
+        if (progEl) progEl.textContent = mainHeading;
+        if (titleDesktopEl) titleDesktopEl.textContent = sessionTitle || mainHeading;
+        if (titleMobileEl)  titleMobileEl.textContent  = sessionTitle || mainHeading;
+
+        const cCode = (data.courseCode || '').trim();
+        if (codeEl) {
+            codeEl.textContent = cCode;
+            codeEl.classList.toggle('hidden', !cCode);
+        }
+        const cName = (data.courseName || data.courseTitle || (cCode && sessionTitle !== mainHeading ? sessionTitle : '') || '').trim();
+        if (courseNameEl) {
+            courseNameEl.textContent = cName;
+            courseNameEl.classList.toggle('hidden', !cName);
+        }
 
         const recBtn = document.getElementById('liveRecordBtn');
         if (recBtn) recBtn.classList.toggle('live-rec-active', !!data.recording);
