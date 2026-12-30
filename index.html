@@ -1218,6 +1218,37 @@
             padding: 7px 10px;
         }
     }
+    /* ═══════════ تحسين التوافق مع iPhone 8 Plus والشاشات الصغيرة (<= 480px) ═══════════ */
+    html, body {
+        overflow-x: hidden;
+        height: 100dvh;
+        min-height: -webkit-fill-available;
+    }
+    @supports (padding: env(safe-area-inset-top)) {
+        #mainToolbar {
+            padding-top: max(8px, env(safe-area-inset-top)) !important;
+        }
+        #mainContentArea {
+            padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+            -webkit-overflow-scrolling: touch;
+        }
+    }
+    @media (max-width: 480px) {
+        input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+        select, textarea {
+            font-size: 16px !important;
+        }
+        #mainToolbar {
+            padding-left: 8px !important;
+            padding-right: 8px !important;
+        }
+        .glass-panel, .glass-element {
+            max-width: 100%;
+        }
+        .hr-main-sb-bar {
+            gap: 6px !important;
+        }
+    }
     </style>
 </head>
 <body class="guest-mode text-gray-800 overflow-hidden flex flex-col">
@@ -1583,7 +1614,7 @@
                 <i class="ph ph-graduation-cap text-base"></i>
                 <span style="display:flex;flex-direction:column;align-items:center;line-height:1.2;">
                     <span>الموسوعة</span>
-                    <span style="font-size:9px;font-weight:400;color:#9ca3af;">Academic Pedia</span>
+                    <span style="font-size:9px;font-weight:400;color:#9ca3af;">Pedia</span>
                 </span>
             </button>
 
@@ -4525,6 +4556,7 @@
                             <option value="دبلوم اكاديمي">دبلوم اكاديمي</option>
                             <option value="معهد متوسط">معهد متوسط</option>
                             <option value="معهد عالي">معهد عالي</option>
+                            <option value="بكالوريوس">بكالوريوس</option>
                             <option value="كلية">كلية</option>
                             <option value="ماجستير مهني">ماجستير مهني</option>
                             <option value="ماجستير تاهيل وتخصص">ماجستير تاهيل وتخصص</option>
@@ -19588,9 +19620,14 @@
 
                         <!-- بطاقة المعلومات الأساسية -->
                         <div class="glass-element rounded-xl p-5">
-                            <h3 class="font-bold text-base mb-4 text-primary flex items-center gap-2">
-                                <i class="ph ph-info"></i> معلومات الدورة
-                            </h3>
+                            <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+                                <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                                    <i class="ph ph-info"></i> معلومات الدفعة
+                                </h3>
+                                ${(!isGuest && hasPermission('addCourse')) ? `<button type="button" onclick="window.mbxPromoteBatchStudents && window.mbxPromoteBatchStudents('${programKey}', '${course.key}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-bold flex items-center gap-1 transition-colors" title="نسخ طلاب هذه الدفعة إلى سنة/فصل جديد مع الاحتفاظ بأسمائهم هنا">
+                                    <i class="ph ph-copy"></i> ترفيع / نسخ الطلاب
+                                </button>` : ''}
+                            </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div class="glass-panel p-3.5 rounded-lg">
                                     <p class="text-[10px] text-gray-400 mb-1">البرنامج التدريبي</p>
@@ -27743,7 +27780,8 @@
                             answers: answersArr,
                             // مرجع Drive فقط لصور الورقة الممسوحة (بلا أي بيانات base64)
                             sheetImages,
-                            status: hasGrading ? 'graded' : 'pending'
+                            examStatus: s.examStatus || '',
+                            status: (s.examStatus === 'absent' || s.examStatus === 'deferred') ? s.examStatus : (hasGrading ? 'graded' : 'pending')
                         };
 
                         if (s.submissionId) {
@@ -28210,31 +28248,62 @@
         }
 
         // ---- بطاقات القائمة الجانبية بأسماء الطلاب الذين تم تحليلهم (أو حاولنا تحليلهم) ----
+        function _pcStudentConfidence(s) {
+            if (!s) return 'pending';
+            if (s.examStatus === 'absent' || s.examStatus === 'deferred') return s.examStatus;
+            if (s.analysisError) return 'error';
+            if (!s.analyzed && !s.grading) return 'pending';
+            const confVals = Object.values(s.ocrConfidence || {}).filter(v => typeof v === 'number');
+            const hasLowConf = confVals.some(v => v < 0.72);
+            const missingManual = s.grading && (s.grading.results || []).some(r =>
+                (r.manual || r.type === 'essay') &&
+                (!s.manualMarks || s.manualMarks[r.index] === undefined || s.manualMarks[r.index] === '')
+            );
+            if (hasLowConf || missingManual) return 'review';
+            return 'high';
+        }
+
         function renderPaperCorrectionSidebarList() {
             const wrap = document.getElementById('sidebarPaperCorrectionTree');
             if (!wrap) return;
-            const items = _paperCorrectionBatch.students.filter(s => s.analyzed || s.analysisError);
+            const items = _paperCorrectionBatch.students.filter(s => s.analyzed || s.analysisError || (s.name && s.name.trim()) || s.examStatus);
             if (!items.length) {
                 wrap.innerHTML = `<p class="text-center text-xs text-gray-400 py-6">لا يوجد طلاب محلَّلون بعد</p>`;
                 return;
             }
+            const confDot = {
+                high:     '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="ثقة عالية"></span>',
+                review:   '<span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="تحتاج مراجعة أو علامة يدوية"></span>',
+                error:    '<span class="w-2 h-2 rounded-full bg-red-500 shrink-0" title="خطأ في التحليل"></span>',
+                absent:   '<span class="w-2 h-2 rounded-full bg-slate-400 shrink-0" title="غائب"></span>',
+                deferred: '<span class="w-2 h-2 rounded-full bg-sky-400 shrink-0" title="مؤجل"></span>',
+                pending:  '<span class="w-2 h-2 rounded-full bg-gray-300 shrink-0" title="قيد الانتظار"></span>'
+            };
+            const statusTextMap = { absent: 'غائب', deferred: 'مؤجل' };
             wrap.innerHTML = items.map(s => {
                 const active = s.id === _paperCorrectionBatch.activeStudentId;
-                const statusIcon = s.analysisError
-                    ? '<i class="ph ph-warning-circle text-red-500 text-lg shrink-0"></i>'
-                    : '<i class="ph ph-check-circle text-green-500 text-lg shrink-0"></i>';
-                const markBadge = s.grading
-                    ? `<span class="text-[10px] font-bold bg-primary text-white px-2 py-0.5 rounded-full shrink-0">${paperCorrectionStudentFinalEarnedTotal(s)}/${s.grading.totalMark}</span>`
-                    : '';
+                const conf = _pcStudentConfidence(s);
+                const statusBadge = s.examStatus === 'absent'
+                    ? '<span class="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full shrink-0">غائب</span>'
+                    : s.examStatus === 'deferred'
+                        ? '<span class="text-[10px] font-bold bg-sky-100 text-sky-700 px-2 py-0.5 rounded-full shrink-0">مؤجل</span>'
+                        : s.grading
+                            ? `<span class="text-[10px] font-bold bg-primary text-white px-2 py-0.5 rounded-full shrink-0">${paperCorrectionStudentFinalEarnedTotal(s)}/${s.grading.totalMark}</span>`
+                            : (s.analysisError ? '<i class="ph ph-warning-circle text-red-500 text-lg shrink-0"></i>' : '<i class="ph ph-clock text-gray-400 text-base shrink-0"></i>');
+                const subLabel = statusTextMap[s.examStatus]
+                    || (s.analysisError ? 'فشل التحليل' : (s.grading ? (conf === 'review' ? 'تم التصحيح · للمراجعة' : 'تم التصحيح') : (s.analyzed ? 'تم التحليل' : 'قيد الانتظار')));
                 return `
                 <button onclick="selectPaperCorrectionBatchStudentDetail('${s.id}')"
                     class="w-full text-right glass-panel rounded-xl px-3 py-2.5 flex items-center gap-2 transition-colors ${active ? 'border-primary bg-primary/5' : 'hover:border-primary/40'}">
-                    <div class="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"><i class="ph ph-user"></i></div>
+                    <div class="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 relative">
+                        <i class="ph ph-user"></i>
+                        <span class="absolute -bottom-0.5 -left-0.5 ring-1 ring-white rounded-full">${confDot[conf] || confDot.pending}</span>
+                    </div>
                     <div class="flex-1 min-w-0">
                         <p class="text-sm font-semibold truncate ${active ? 'text-primary' : 'text-gray-700'}">${escapeHtml(s.name || 'بلا اسم')}</p>
-                        <p class="text-[10px] text-gray-400">${s.analysisError ? 'فشل التحليل' : (s.grading ? 'تم التصحيح' : 'تم التحليل')}</p>
+                        <p class="text-[10px] text-gray-400 flex items-center gap-1">${subLabel}</p>
                     </div>
-                    ${markBadge || statusIcon}
+                    ${statusBadge}
                 </button>`;
             }).join('');
         }
@@ -28312,11 +28381,18 @@
             const markBadge = s.grading
                 ? `<span class="text-sm font-bold bg-primary text-white px-2.5 py-1 rounded-full mr-auto">${paperCorrectionStudentFinalEarnedTotal(s)} / ${s.grading.totalMark}</span>`
                 : '';
+            const curSt = s.examStatus || '';
             el.innerHTML = `
-                <div class="flex items-center gap-2">
-                    <p class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <p class="text-lg sm:text-xl font-bold text-gray-800 flex items-center gap-2">
                         <i class="ph ph-user-circle text-primary"></i> ${escapeHtml(s.name || 'بلا اسم')}
                     </p>
+                    <select onchange="window.pcSetStudentExamStatus('${s.id}', this.value)"
+                        class="glass-panel rounded-lg px-2 py-1 text-xs font-bold text-gray-700 focus:outline-none focus:border-primary" title="حالة الطالب في الامتحان">
+                        <option value="" ${curSt === '' ? 'selected' : ''}>حاضر</option>
+                        <option value="absent" ${curSt === 'absent' ? 'selected' : ''}>غائب</option>
+                        <option value="deferred" ${curSt === 'deferred' ? 'selected' : ''}>مؤجل</option>
+                    </select>
                     ${markBadge}
                 </div>`;
         }
@@ -28467,10 +28543,17 @@
                         </button>
                     </div>
                     <div id="paperCorrectionResultsList" class="space-y-2 mb-3 ${_pcResultsOpen[s.id] ? '' : 'hidden'}">${rowsHtml}</div>
-                    <button onclick="printPaperCorrectionStudentReport('${s.id}')"
-                        class="w-full py-2 rounded-xl glass-icon-btn text-xs text-gray-600 font-semibold hover:bg-gray-50 flex items-center justify-center gap-1.5">
-                        <i class="ph ph-printer"></i> طباعة تقرير هذا الطالب
-                    </button>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <button onclick="window.pcExportGradesToGradebook()"
+                            class="flex-1 py-2 rounded-xl text-xs text-white font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                            style="background:var(--pd)">
+                            <i class="ph ph-export"></i> اعتماد وتصدير لسجل الدرجات
+                        </button>
+                        <button onclick="printPaperCorrectionStudentReport('${s.id}')"
+                            class="flex-1 py-2 rounded-xl glass-icon-btn text-xs text-gray-600 font-semibold hover:bg-gray-50 flex items-center justify-center gap-1.5">
+                            <i class="ph ph-printer"></i> طباعة تقرير هذا الطالب
+                        </button>
+                    </div>
                 </div>`;
         }
 
@@ -48084,7 +48167,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 (function () {
     'use strict';
 
-    const ACADEMIC_TITLES = ['أستاذ', 'دكتور', 'اختصاصي', 'مدرس', 'مدرب'];
+    const ACADEMIC_TITLES = ['الأستاذ', 'الدكتور', 'الاختصاصي', 'المدرس', 'المدرب'];
     const SEMESTERS = ['الأول', 'الثاني', 'الثالث', 'صيفي'];
     let _modulesDraft = [];
     let _modalInstructorsDraft = [];
@@ -48434,22 +48517,49 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     };
 
     // ── Stacked Course Cards (harmonized app theme colors) ──
+    window._mbxShowAllBatchModules = window._mbxShowAllBatchModules || {};
+    window.mbxToggleShowAllBatchModules = function (programKey, batchKey) {
+        window._mbxShowAllBatchModules[batchKey] = !window._mbxShowAllBatchModules[batchKey];
+        if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(programKey, batchKey);
+    };
+
     window.renderProgramModulesCardHTML = function (programKey, program, batchKey) {
         const _bkArg = batchKey ? `, '${_esc(batchKey)}'` : '';
-        const mods = Array.isArray(program.modules) ? program.modules : [];
+        const allMods = Array.isArray(program.modules) ? program.modules : [];
+        const batchObj = (batchKey && Array.isArray(program.courses))
+            ? program.courses.find(c => c && (c.key === batchKey || c.id === batchKey))
+            : null;
+        const bYear = batchObj && batchObj.year ? String(batchObj.year).trim() : '';
+        const bSem  = batchObj && batchObj.semester ? String(batchObj.semester).trim() : '';
+        const hasFilter = !!(batchObj && (bYear || bSem));
+        const showAll = !!(batchKey && window._mbxShowAllBatchModules[batchKey]);
+        const mods = (hasFilter && !showAll)
+            ? allMods.filter(m => {
+                const mYear = m && m.year ? String(m.year).trim() : '';
+                const mSem  = m && m.semester ? String(m.semester).trim() : '';
+                const yOk = !bYear || !mYear || mYear === bYear;
+                const sOk = !bSem  || !mSem  || mSem  === bSem;
+                return yOk && sOk;
+            })
+            : allMods;
         const canAdd = _canManagePrograms('add');
         const canEdit = _canManagePrograms('edit');
         const canDel = _canManagePrograms('delete');
+        const filterLabel = hasFilter ? [bYear, bSem ? ('الفصل ' + bSem) : ''].filter(Boolean).join(' • ') : '';
         return `
             <div class="glass-element rounded-xl p-5">
                 <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
-                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2 flex-wrap">
                         <i class="ph ph-books"></i> المقررات
-                        <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${mods.length}</span>
+                        <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${mods.length}${hasFilter && !showAll && mods.length !== allMods.length ? ` / ${allMods.length}` : ''}</span>
+                        ${filterLabel && !showAll ? `<span class="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold">${_esc(filterLabel)}</span>` : ''}
                     </h3>
-                    ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
-                        <i class="ph ph-plus"></i> إضافة مقرر جديد
-                    </button>` : ''}
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        ${(hasFilter && mods.length !== allMods.length) ? `<button type="button" onclick="window.mbxToggleShowAllBatchModules('${programKey}', '${_esc(batchKey)}')" class="text-[11px] glass-panel px-2.5 py-1.5 rounded-xl font-semibold text-gray-600 hover:text-primary transition-colors">${showAll ? 'المقررات المطابقة فقط' : 'عرض الكل'}</button>` : ''}
+                        ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
+                            <i class="ph ph-plus"></i> إضافة مقرر جديد
+                        </button>` : ''}
+                    </div>
                 </div>
                 ${mods.length > 0 ? `
                 <div class="space-y-3">
@@ -50061,6 +50171,142 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             }
         }, 0);
     });
+})();
+</script>
+
+
+<!-- ═══════════ وحدات تحسين الامتحانات وترفيع الدفعات وحفظ المسودات ═══════════ -->
+<script>
+(function () {
+    'use strict';
+
+    // 1. تغيير حالة الطالب (حاضر / غائب / مؤجل) + حفظ تلقائي
+    window.pcSetStudentExamStatus = function (studentId, val) {
+        if (typeof findPaperCorrectionBatchStudent !== 'function') return;
+        const s = findPaperCorrectionBatchStudent(studentId);
+        if (!s) return;
+        s.examStatus = val || '';
+        if (typeof renderPaperCorrectionSidebarList === 'function') renderPaperCorrectionSidebarList();
+        if (typeof renderPaperCorrectionStudentDetailHeader === 'function') renderPaperCorrectionStudentDetailHeader(s);
+        window.pcSaveDraftLocal();
+        if (typeof pcQueueAutoSave === 'function') pcQueueAutoSave(800);
+        if (typeof showToast === 'function') {
+            const lbl = val === 'absent' ? 'تم تسجيل الطالب: غائب' : (val === 'deferred' ? 'تم تسجيل الطالب: مؤجل' : 'تم تسجيل الطالب: حاضر');
+            showToast(lbl, 'info', 2200);
+        }
+    };
+
+    // 2. اعتماد العلامات وتصديرها إلى جدول الدرجات الشامل للدفعة/المقرر
+    window.pcExportGradesToGradebook = async function () {
+        if (typeof _paperCorrectionBatch === 'undefined' || !_paperCorrectionBatch.exam) {
+            if (typeof showToast === 'function') showToast('⚠️ حدِّد الامتحان أولاً', 'warning');
+            return;
+        }
+        const pk = _paperCorrectionBatch.programKey;
+        const ck = _paperCorrectionBatch.courseKey;
+        const prog = (typeof programsData !== 'undefined') ? programsData[pk] : null;
+        const course = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === ck || c.id === ck) : null;
+        if (!course) {
+            if (typeof showToast === 'function') showToast('⚠️ لم يتم العثور على الدورة/الدفعة المرتبطة', 'warning');
+            return;
+        }
+        const trainees = Array.isArray(course.traineesList) ? course.traineesList : [];
+        if (!trainees.length) {
+            if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب مسجلون في سجل هذه الدفعة', 'warning');
+            return;
+        }
+        const graded = (_paperCorrectionBatch.students || []).filter(s => s && s.name && s.grading);
+        if (!graded.length) {
+            if (typeof showToast === 'function') showToast('⚠️ لا توجد علامات مصحَّحة جاهزة للتصدير بعد', 'warning');
+            return;
+        }
+        if (!course.grades) course.grades = {};
+        let exported = 0;
+        const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        graded.forEach(s => {
+            const idx = trainees.findIndex(t => norm(t) === norm(s.name));
+            if (idx === -1) return;
+            const key = String(idx);
+            if (!course.grades[key]) course.grades[key] = {};
+            if (!Array.isArray(course.grades[key].exams)) course.grades[key].exams = [];
+            course.grades[key].exams[0] = paperCorrectionStudentFinalEarnedTotal(s);
+            exported++;
+        });
+        if (!exported) {
+            if (typeof showToast === 'function') showToast('⚠️ لم تتطابق أسماء الطلاب المصحَّحة مع قائمة طلاب الدفعة', 'warning');
+            return;
+        }
+        try {
+            if (typeof offlineAwareWrite === 'function') {
+                await offlineAwareWrite(['programs', pk, 'courses', course.key], 'update', { grades: course.grades }, { label: 'تصدير درجات الامتحان' });
+            }
+            if (typeof showToast === 'function') showToast(`✅ تم اعتماد وتصدير درجات ${exported} طالب إلى سجل الدرجات`, 'success');
+        } catch (err) {
+            console.error('export grades error:', err);
+            if (typeof showToast === 'function') showToast('❌ تعذّر حفظ الدرجات في السجل', 'error');
+        }
+    };
+
+    // 3. حفظ محلي لمسودة التصحيح غير المكتملة (Offline Drafts)
+    window.pcSaveDraftLocal = function () {
+        try {
+            if (typeof _paperCorrectionBatch === 'undefined' || !_paperCorrectionBatch.examId) return;
+            const key = 'mbx_pc_draft_' + _paperCorrectionBatch.examId;
+            const light = {
+                updatedAt: Date.now(),
+                students: (_paperCorrectionBatch.students || []).map(s => ({
+                    id: s.id, name: s.name || '', examStatus: s.examStatus || '',
+                    answers: s.answers || {}, manualMarks: s.manualMarks || {}
+                }))
+            };
+            localStorage.setItem(key, JSON.stringify(light));
+        } catch (_) {}
+    };
+
+    // 4. نسخ طلاب الدفعة عند الترفيع لسنة/فصل جديد مع الاحتفاظ بأسمائهم في الفصل السابق
+    window.mbxPromoteBatchStudents = async function (programKey, courseKey) {
+        const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
+        const srcCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === courseKey) : null;
+        if (!prog || !srcCourse) return;
+        const students = Array.isArray(srcCourse.traineesList) ? [...srcCourse.traineesList] : [];
+        if (!students.length) {
+            if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب في هذه الدفعة لنسخهم', 'warning');
+            return;
+        }
+        const targetYear = prompt('أدخل السنة الدراسية الجديدة للدفعة (مثال: السنة الثانية أو 2027):', srcCourse.year || '');
+        if (targetYear === null) return;
+        const targetSemester = prompt('أدخل الفصل الدراسي الجديد (الأول / الثاني / الثالث / صيفي):', srcCourse.semester === 'الأول' ? 'الثاني' : 'الأول');
+        if (targetSemester === null) return;
+        const newCode = (srcCourse.code || 'B') + '-' + (targetSemester.trim().slice(0, 1) || 'N') + Math.floor(10 + Math.random() * 89);
+        const newKey = 'course_' + Date.now();
+        const clonedCourse = {
+            key: newKey,
+            code: newCode,
+            year: targetYear.trim(),
+            semester: targetSemester.trim(),
+            startDate: '',
+            endDate: '',
+            status: 'active',
+            mainTrainer: srcCourse.mainTrainer || '',
+            traineesList: [...students],
+            traineesCount: students.length,
+            grades: {},
+            attendance: {}
+        };
+        try {
+            if (!Array.isArray(prog.courses)) prog.courses = [];
+            prog.courses.push(clonedCourse);
+            if (typeof db !== 'undefined' && db) {
+                await db.collection('programs').doc(programKey).collection('courses').doc(newKey).set(clonedCourse);
+            }
+            if (typeof buildSidebarPrograms === 'function') buildSidebarPrograms();
+            if (typeof showToast === 'function') showToast(`✅ تم نسخ ${students.length} طالب إلى دفعة جديدة (${newCode}) مع الاحتفاظ بأسمائهم هنا`, 'success', 4500);
+            if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(programKey, newKey);
+        } catch (err) {
+            console.error('promote batch error:', err);
+            if (typeof showToast === 'function') showToast('❌ تعذّر إنشاء الدفعة الجديدة', 'error');
+        }
+    };
 })();
 </script>
 
