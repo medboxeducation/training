@@ -27671,8 +27671,8 @@
             if (!batch.exam) { if (!silent) showToast('⚠️ حدِّد الامتحان أولاً', 'warning'); return; }
             if (!db) { if (!silent) showToast('❌ لا يوجد اتصال بقاعدة البيانات', 'error'); return; }
 
-            const students = batch.students.filter(s => s.name && s.name.trim() && s.grading);
-            if (!students.length) { if (!silent) showToast('⚠️ لا توجد نتائج طلاب جاهزة للحفظ بعد', 'warning'); return; }
+            const students = batch.students.filter(s => s.name && s.name.trim());
+            if (!students.length) { if (!silent) showToast('⚠️ أدخل اسم طالب واحد على الأقل للحفظ', 'warning'); return; }
 
             // Google Drive مطلوب فقط إن وُجدت صفحات مصوَّرة محلياً (base64) لم تُرفع بعد؛
             // الطلاب الذين صورهم مرفوعة أصلاً (مراجع Drive) لا يحتاجون أي اتصال بـ Drive هنا
@@ -27715,18 +27715,22 @@
                         }
                         const sheetImages = (s.images && s.images.length) ? s.images : null;
 
-                        const finalEarned = paperCorrectionStudentFinalEarnedTotal(s);
-                        const totalMark = s.grading.totalMark;
-                        const percentage = totalMark > 0 ? Math.round((finalEarned / totalMark) * 1000) / 10 : 0;
-                        const answersArr = s.grading.results.map(r => ({
+                        const hasGrading = !!s.grading;
+                        const finalEarned = hasGrading ? paperCorrectionStudentFinalEarnedTotal(s) : 0;
+                        const totalMark = hasGrading
+                            ? s.grading.totalMark
+                            : (exam.questions || []).reduce((sum, q) => sum + (parseFloat(q.mark) || 0), 0);
+                        const percentage = (hasGrading && totalMark > 0) ? Math.round((finalEarned / totalMark) * 1000) / 10 : 0;
+                        const mm = s.manualMarks || {};
+                        const answersArr = hasGrading ? s.grading.results.map(r => ({
                             index: r.index,
                             type: r.type,
                             mark: r.mark,
                             value: (s.answers[r.index] === undefined ? null : s.answers[r.index]),
-                            earned: r.manual ? (s.manualMarks[r.index] || 0) : r.earned,
-                            correct: r.manual ? null : r.correct,
-                            manual: r.manual
-                        }));
+                            earned: (mm[r.index] !== undefined && mm[r.index] !== null && mm[r.index] !== '') ? (parseFloat(mm[r.index]) || 0) : (r.manual ? 0 : r.earned),
+                            correct: (r.manual || (mm[r.index] !== undefined && mm[r.index] !== null && mm[r.index] !== '')) ? null : r.correct,
+                            manual: r.manual || r.type === 'essay' || r.type === 'enum'
+                        })) : [];
 
                         const payload = {
                             programKey: batch.programKey,
@@ -27735,11 +27739,11 @@
                             examType: exam.examType || null,
                             examDate: exam.examDate || null,
                             totalMark, earnedMark: finalEarned, percentage,
-                            traineeName: s.name,
+                            traineeName: s.name.trim(),
                             answers: answersArr,
                             // مرجع Drive فقط لصور الورقة الممسوحة (بلا أي بيانات base64)
                             sheetImages,
-                            status: 'graded'
+                            status: hasGrading ? 'graded' : 'pending'
                         };
 
                         if (s.submissionId) {
@@ -28368,8 +28372,14 @@
         // ---- إجمالي علامة الطالب النهائي: التلقائي + كل الدرجات اليدوية (الأسئلة المقالية) ----
         function paperCorrectionStudentFinalEarnedTotal(s) {
             if (!s.grading) return 0;
-            const manualTotal = Object.values(s.manualMarks || {}).reduce((sum, v) => sum + (parseFloat(v) || 0), 0);
-            return Math.round((s.grading.autoEarned + manualTotal) * 100) / 100;
+            const mm = s.manualMarks || {};
+            const total = (s.grading.results || []).reduce((sum, r) => {
+                if (mm[r.index] !== undefined && mm[r.index] !== null && mm[r.index] !== '') {
+                    return sum + (parseFloat(mm[r.index]) || 0);
+                }
+                return sum + (r.manual ? 0 : (parseFloat(r.earned) || 0));
+            }, 0);
+            return Math.round(total * 100) / 100;
         }
 
         // ---- عرض نتيجة المطابقة والتصحيح أسفل العرض الثلاثي لهذا الطالب تحديداً ----
@@ -28397,14 +28407,15 @@
             const rowsHtml = orderedResults.map(r => {
                 const typeInfo = QUESTION_TYPES.find(t => t.key === r.type) || { ar: r.type };
                 let statusHtml = '';
-                if (r.manual) {
-                    const mv = (s.manualMarks && s.manualMarks[r.index] != null) ? s.manualMarks[r.index] : '';
+                if (r.manual || r.type === 'essay' || r.type === 'enum') {
+                    const hasManualVal = s.manualMarks && s.manualMarks[r.index] !== undefined && s.manualMarks[r.index] !== null && s.manualMarks[r.index] !== '';
+                    const mv = hasManualVal ? s.manualMarks[r.index] : (r.manual ? '' : (r.earned || 0));
                     statusHtml = `
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-[10px] bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full">تصحيح يدوي</span>
+                        <span class="text-[10px] bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full">${r.manual ? 'تصحيح يدوي' : 'يدوي / آلي'}</span>
                         <input type="number" min="0" max="${r.mark}" step="0.5" value="${mv}" placeholder="0"
                             oninput="setPaperCorrectionStudentManualMark('${s.id}', ${r.index}, this.value, ${r.mark})"
-                            class="w-16 glass-panel rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary">
+                            class="w-16 glass-panel rounded-lg px-2 py-1 text-xs font-bold text-center focus:outline-none focus:border-primary">
                         <span class="text-[10px] text-gray-400">/ ${r.mark}</span>
                     </div>`;
                 } else if (r.empty) {
@@ -28784,7 +28795,7 @@ ${blocksHtml}
             if (!s) return;
             s.name = value;
             s.nameSource = 'manual';
-            if (s.grading) pcQueueAutoSave(2000);
+            if (s.name && s.name.trim()) pcQueueAutoSave(1500);
         }
 
         // ---- زر "تحليل": يشغّل التحليل الآلي الكامل (اسم الطالب + إجاباته) لهذه النسخة تحديداً
@@ -29294,7 +29305,7 @@ ${blocksHtml}
                 if (result && result.data) return result.data;
 
                 // عدة عتبات تباين (إضاءة الصور الملتقطة بالكاميرا تتفاوت كثيراً)
-                for (const threshold of [100, 130, 160, 190]) {
+                for (const threshold of [85, 115, 145, 175, 205]) {
                     const bw = new Uint8ClampedArray(w * h * 4);
                     for (let i = 0; i < pixels.data.length; i += 4) {
                         const lum = 0.299 * pixels.data[i] + 0.587 * pixels.data[i+1] + 0.114 * pixels.data[i+2];
@@ -29310,14 +29321,17 @@ ${blocksHtml}
 
             // يرسم منطقة (كاملة أو مقصوصة) من الصورة الأصلية داخل canvas بمقاس مستهدف، ثم يحاول قراءتها
             function tryRegion(sx, sy, sw, sh, targetW, targetH) {
+                const pad = 18;
+                const drawW = Math.max(50, Math.round(targetW));
+                const drawH = Math.max(50, Math.round(targetH));
                 const c = document.createElement('canvas');
-                c.width = Math.max(50, Math.round(targetW));
-                c.height = Math.max(50, Math.round(targetH));
+                c.width = drawW + pad * 2;
+                c.height = drawH + pad * 2;
                 const ctx = c.getContext('2d', { willReadFrequently: true });
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, c.width, c.height);
                 try {
-                    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+                    ctx.drawImage(img, sx, sy, sw, sh, pad, pad, drawW, drawH);
                 } catch(e) { return null; }
                 return tryDecodeCanvas(c, ctx);
             }
@@ -29343,11 +29357,14 @@ ${blocksHtml}
             // قصّ كل ربع من الصورة الأصلية (بدقتها الكاملة) ثم تكبيره يزيد كثيراً
             // من فرص التقاط تفاصيله مقارنة بتصغير الصفحة كاملة
             const halfW = Math.round(origW / 2), halfH = Math.round(origH / 2);
+            const cW = Math.round(origW * 0.35), cH = Math.round(origH * 0.35);
             const regions = [
-                { x: 0,               y: 0,               w: halfW, h: halfH }, // أعلى يمين (تسلسل RTL: يبدأ من اليمين)
-                { x: origW - halfW,   y: 0,               w: halfW, h: halfH }, // أعلى يسار
-                { x: 0,               y: origH - halfH,   w: halfW, h: halfH }, // أسفل يمين
-                { x: origW - halfW,   y: origH - halfH,   w: halfW, h: halfH }, // أسفل يسار
+                { x: 0,             y: 0,             w: cW,    h: cH    }, // زاوية عليا يسار (تركيز عالٍ)
+                { x: origW - cW,    y: 0,             w: cW,    h: cH    }, // زاوية عليا يمين (تركيز عالٍ)
+                { x: 0,             y: 0,             w: halfW, h: halfH }, // أعلى يسار
+                { x: origW - halfW, y: 0,             w: halfW, h: halfH }, // أعلى يمين
+                { x: 0,             y: origH - halfH, w: halfW, h: halfH }, // أسفل يسار
+                { x: origW - halfW, y: origH - halfH, w: halfW, h: halfH }, // أسفل يمين
                 { x: Math.round(origW*0.25), y: Math.round(origH*0.25), w: halfW, h: halfH } // المنتصف
             ];
             for (const r of regions) {
@@ -31435,13 +31452,16 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
             const rowsHtml = orderedResults.map(r => {
                 const typeInfo = QUESTION_TYPES.find(t => t.key === r.type) || { ar: r.type };
                 let statusHtml = '';
-                if (r.manual) {
+                if (r.manual || r.type === 'essay' || r.type === 'enum') {
+                    const _mm = _paperCorrection.manualMarks || {};
+                    const _hasMv = _mm[r.index] !== undefined && _mm[r.index] !== null && _mm[r.index] !== '';
+                    const _mv = _hasMv ? _mm[r.index] : (r.manual ? '' : (r.earned || 0));
                     statusHtml = `
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="text-[10px] bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full">تصحيح يدوي</span>
-                        <input type="number" min="0" max="${r.mark}" step="0.5" placeholder="0"
+                        <span class="text-[10px] bg-amber-50 text-amber-600 border border-amber-200 px-2 py-0.5 rounded-full">${r.manual ? 'تصحيح يدوي' : 'يدوي / آلي'}</span>
+                        <input type="number" min="0" max="${r.mark}" step="0.5" value="${_mv}" placeholder="0"
                             oninput="setPaperCorrectionManualMark(${r.index}, this.value, ${r.mark})"
-                            class="w-16 glass-panel rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-primary">
+                            class="w-16 glass-panel rounded-lg px-2 py-1 text-xs font-bold text-center focus:outline-none focus:border-primary">
                         <span class="text-[10px] text-gray-400">/ ${r.mark}</span>
                     </div>`;
                 } else if (r.empty) {
@@ -31523,8 +31543,15 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
         function paperCorrectionFinalEarnedTotal() {
             const { grading, manualMarks } = _paperCorrection;
-            const manualTotal = Object.values(manualMarks).reduce((s, v) => s + (parseFloat(v) || 0), 0);
-            return Math.round((grading.autoEarned + manualTotal) * 100) / 100;
+            if (!grading) return 0;
+            const mm = manualMarks || {};
+            const total = (grading.results || []).reduce((sum, r) => {
+                if (mm[r.index] !== undefined && mm[r.index] !== null && mm[r.index] !== '') {
+                    return sum + (parseFloat(mm[r.index]) || 0);
+                }
+                return sum + (r.manual ? 0 : (parseFloat(r.earned) || 0));
+            }, 0);
+            return Math.round(total * 100) / 100;
         }
 
         function updatePaperCorrectionUnifiedResultTotals() {
@@ -31558,8 +31585,8 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
                 type: r.type,
                 mark: r.mark,
                 value: (answers[r.index] === undefined ? null : answers[r.index]),
-                earned: r.manual ? (manualMarks[r.index] || 0) : r.earned,
-                correct: r.manual ? null : r.correct,
+                earned: (manualMarks[r.index] !== undefined && manualMarks[r.index] !== null && manualMarks[r.index] !== '') ? (parseFloat(manualMarks[r.index]) || 0) : (r.manual ? 0 : r.earned),
+                correct: (r.manual || (manualMarks[r.index] !== undefined && manualMarks[r.index] !== null && manualMarks[r.index] !== '')) ? null : r.correct,
                 manual: r.manual
             }));
 
@@ -37294,7 +37321,7 @@ ${JSON.stringify(payload, null, 0)}
 
         const hasValidQR = !!(exam.id && pk);
         const qrDeepLink = hasValidQR ? getExamProfileURL(pk, ck, exam.id) : '';
-        const qrCodeUrl  = hasValidQR ? `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(qrDeepLink)}` : '';
+        const qrCodeUrl  = hasValidQR ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(qrDeepLink)}` : '';
         const safeExamStorageId = String(exam.id || (pk + '_' + ck + '_' + (exam.subjectName || 'exam'))).replace(/[^a-zA-Z0-9_\-]/g, '_');
 
         const _printDocHtml = (`<!DOCTYPE html>
@@ -37429,8 +37456,8 @@ ${JSON.stringify(payload, null, 0)}
   }
 
   /* ── عناصر الامتحان ── */
-  .exam-print-qr { width: 58px; text-align:center; flex-shrink:0; }
-  .exam-print-qr img { width: 58px; height: 58px; display:block; }
+  .exam-print-qr { width: 90px; text-align:center; flex-shrink:0; }
+  .exam-print-qr img { width: 88px; height: 88px; display:block; margin:0 auto; background:#fff; padding:3px; border:1px solid #cbd5e1; border-radius:4px; image-rendering:pixelated; }
   .exam-print-qr span { display:block; font-size:7px; color:#94a3b8; margin-top:2px; }
   .header { border: 2px solid var(--accent); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
   .header-top { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #e2e8f0; padding-bottom:8px; margin-bottom:8px; }
