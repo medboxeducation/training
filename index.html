@@ -4554,7 +4554,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-gray-700 mb-1.5">نوع البرنامج <span class="text-red-500">*</span></label>
-                        <select id="programTypeSelect" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50" onchange="window.onProgramTypeChange && window.onProgramTypeChange()">
+                        <select id="programTypeSelect" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50" onchange="window.onProgramTypeChange && window.onProgramTypeChange(); if(typeof window.mbxSyncProgramYearsVisibility==='function') window.mbxSyncProgramYearsVisibility();">
                             <option value="دورة تدريبية">دورة تدريبية</option>
                             <option value="دبلوم مهني">دبلوم مهني</option>
                             <option value="دبلوم اكاديمي">دبلوم اكاديمي</option>
@@ -4566,6 +4566,16 @@
                             <option value="ماجستير تاهيل وتخصص">ماجستير تاهيل وتخصص</option>
                             <option value="ماجستير اكاديمي">ماجستير اكاديمي</option>
                         </select>
+                    </div>
+                    <div id="programYearsConfigWrap" class="hidden md:col-span-2 grid grid-cols-2 gap-3 p-3 rounded-xl bg-primary/5 border border-primary/15">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">عدد السنوات الدراسية</label>
+                            <input id="programYearsCountInput" type="number" min="1" max="10" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">عدد الفصول كل سنة</label>
+                            <input id="programSemestersPerYearInput" type="number" min="1" max="4" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                        </div>
                     </div>
                     <div>
                         <label class="block text-sm font-semibold text-gray-700 mb-1.5">عدد المقررات</label>
@@ -4770,16 +4780,7 @@
                             <option value="الفصل الصيفي">الفصل الصيفي</option>
                         </select>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1.5">عدد السنوات الدراسية</label>
-                            <input id="courseYearsCountInput" type="number" min="1" max="10" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1.5">عدد الفصول كل سنة</label>
-                            <input id="courseSemestersPerYearInput" type="number" min="1" max="4" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
-                        </div>
-                    </div>
+
                 </div>
 
                 <!-- عدد الجلسات / عدد الساعات -->
@@ -18128,8 +18129,14 @@
             const attTotal = parseFloat(cfg.attTotal || 0);
             if (attTotal === 0 || sessions.length === 0) return null;
             const rec = (course.attendance || {})[tKey] || {};
-            const presentCount = sessions.filter(s => isPresent(rec[String(s.index)] || '')).length;
-            const ratio = presentCount / sessions.length;
+            // الجلسات غير المؤشّر عليها لا تُخصم علامتها إطلاقاً
+            const markedSessions = sessions.filter(s => {
+                const st = rec[String(s.index)] || '';
+                return isPresent(st) || st === 'absent';
+            });
+            if (markedSessions.length === 0) return attTotal;
+            const presentCount = markedSessions.filter(s => isPresent(rec[String(s.index)] || '')).length;
+            const ratio = presentCount / markedSessions.length;
             return Math.round(ratio * attTotal * 100) / 100;
         }
 
@@ -18435,7 +18442,7 @@
             // صورة ملخص التقييم (للعرض عند الحفظ)
             const summaryRows = [
                 { label: 'مذاكرة',     count: quizCount,  sum: quizSum,  icon: 'ph-pencil-line',      color: 'blue'   },
-                { label: 'فحص',        count: examCount,  sum: examSum,  icon: 'ph-exam',             color: 'indigo' },
+                { label: 'امتحان نظري', count: examCount,  sum: examSum,  icon: 'ph-exam',             color: 'indigo' },
                 { label: 'تقييم عملي', count: practCount, sum: practSum, icon: 'ph-flask',            color: 'purple' },
                 { label: 'مشروع',      count: projCount,  sum: projSum,  icon: 'ph-projector-screen', color: 'teal'   },
             ].filter(r => r.count > 0);
@@ -18471,7 +18478,7 @@
 
             const quizBlock  = buildCountAndMarksFields('quiz',  'مذاكرة',        quizCount,  quizzes,  'blue');
             const practBlock = buildCountAndMarksFields('pract', 'تقييم عملي',    practCount, practs,   'purple');
-            const examBlock  = buildCountAndMarksFields('exam',  'فحص',           examCount,  exams,    'indigo');
+            const examBlock  = buildCountAndMarksFields('exam',  'امتحان نظري',   examCount,  exams,    'indigo');
             const projBlock  = buildCountAndMarksFields('proj',  'مشروع',         projCount,  projects, 'teal');
 
             return `
@@ -18543,7 +18550,7 @@
             const pct = v => Math.round((v / total) * 1000) / 10;
             const segments = [
                 { label: 'مذاكرة',     val: quizSum,  color: 'bg-blue-400'   },
-                { label: 'فحص',        val: examSum,  color: 'bg-indigo-400' },
+                { label: 'امتحان نظري', val: examSum,  color: 'bg-indigo-400' },
                 { label: 'تقييم عملي', val: practSum, color: 'bg-purple-400' },
                 { label: 'مشروع',      val: projSum,  color: 'bg-teal-400'   },
                 { label: 'حضور',       val: parseFloat(attTotal||0),  color: 'bg-green-400'  },
@@ -18589,7 +18596,7 @@
             if (countEl) countEl.textContent = next;
 
             // إعادة بناء حقول الدرجات فقط
-            const labelSingle = type === 'quiz' ? 'مذاكرة' : type === 'pract' ? 'تقييم عملي' : type === 'exam' ? 'فحص' : 'مشروع';
+            const labelSingle = type === 'quiz' ? 'مذاكرة' : type === 'pract' ? 'تقييم عملي' : type === 'exam' ? 'امتحان نظري' : 'مشروع';
             const marks = cfg[marksKey];
             const fields = Array.from({length: next}, (_, i) => `
                 <div class="flex items-center gap-2 mt-1">
@@ -20013,7 +20020,7 @@
                     <!-- بطاقة معلومات البرنامج -->
                     <div class="glass-element rounded-xl p-5">
                         <h3 class="font-bold text-base mb-4 text-primary flex items-center gap-2">
-                            <i class="ph ph-books"></i> معلومات ${_progTypeLabel}
+                            <i class="ph ph-books"></i> معلومات عامة
                         </h3>
                         <div class="grid grid-cols-2 gap-3">
                             <div class="glass-panel p-3.5 rounded-lg">
@@ -20321,6 +20328,8 @@
                 category: category,
                 code: code,
                 programType: _ptSelVal,
+                yearsCount: _ptSelVal !== 'دورة تدريبية' ? (parseInt(document.getElementById('programYearsCountInput')?.value || '2', 10) || 2) : null,
+                semestersPerYear: _ptSelVal !== 'دورة تدريبية' ? (parseInt(document.getElementById('programSemestersPerYearInput')?.value || '2', 10) || 2) : null,
                 modules: _modulesData,
                 message: getRichValue('programMessageInput'),
                 vision: getRichValue('programVisionInput'),
@@ -49056,10 +49065,12 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const _semMap  = { 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4, 'صيفي': 5 };
         const _rawMods = (hasFilter && !showAll)
             ? allMods.filter(m => {
-                const mYear = m && m.year ? String(m.year).trim() : '';
-                const mSem  = m && m.semester ? String(m.semester).trim() : '';
-                const yOk = !bYear || mYear === bYear;
-                const sOk = !bSem  || mSem  === bSem;
+                const myR = _normRank(m?.year, _yearMap);
+                const byR = _normRank(bYear, _yearMap);
+                const msR = _normRank(m?.semester, _semMap);
+                const bsR = _normRank(bSem, _semMap);
+                const yOk = !bYear || (myR !== 99 && myR === byR) || (String(m?.year || '').trim() === bYear);
+                const sOk = !bSem  || (msR !== 99 && msR === bsR) || (String(m?.semester || '').trim() === bSem);
                 return yOk && sOk;
             })
             : [...allMods];
@@ -49108,7 +49119,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                                 ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
                                 ${canDel ? `<button type="button" title="حذف المقرر" onclick="window.deleteProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-sm"></i></button>` : ''}
-                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})" class="px-2.5 h-8 rounded-lg ${m.academicCourseId ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'} text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors">${m.academicCourseId ? '<i class="ph ph-book-open text-xs"></i> ' : ''}عرض المقرر</button>
+                                <button type="button" onclick="${m.academicCourseId ? `window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})` : `if(typeof showToast==='function'){showToast('⚠️ لا يوجد مقرر مرفق', 'warning');}else{alert('لا يوجد مقرر مرفق');}`}" class="px-2.5 h-8 rounded-lg ${m.academicCourseId ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors">${m.academicCourseId ? '<i class="ph ph-book-open text-xs"></i> ' : ''}عرض المقرر</button>
                             </div>
                         </div>`;
                     }).join('')}
@@ -49488,10 +49499,17 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
         return `
             <div class="glass-element rounded-xl p-5">
-                <h3 class="font-bold text-base text-primary mb-3 flex items-center gap-2">
-                    <i class="ph ph-calendar-check"></i> جدول الحضور اليومي
-                    <span class="text-[11px] text-gray-500 font-normal">(حاضر ✓ / غائب ✗ — بدون درجات مشاركة)</span>
-                </h3>
+                <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                        <i class="ph ph-calendar-check"></i> جدول الحضور اليومي
+                        <span class="text-[11px] text-gray-500 font-normal">(حاضر ✓ / غائب ✗ — بدون درجات مشاركة)</span>
+                    </h3>
+                    <button type="button" onclick="toggleCourseSection('dailyAttBody-${_esc(course.key)}','dailyAttIcon-${_esc(course.key)}')"
+                        class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الحضور">
+                        <i id="dailyAttIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(180deg);"></i>
+                    </button>
+                </div>
+                <div id="dailyAttBody-${_esc(course.key)}">
                 ${(trainees.length && dates.length) ? `
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs border-collapse">
@@ -49520,6 +49538,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         </tbody>
                     </table>
                 </div>` : '<p class="text-xs text-gray-400 text-center py-4">أضف طلاباً وحدد أيام الدوام وتاريخ البداية وعدد الجلسات لعرض جدول الحضور اليومي.</p>'}
+                </div>
             </div>
         `;
     };
@@ -50069,10 +50088,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                     ${canEdit ? `
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold flex items-center gap-1">
-                            <i class="ph ph-plus"></i> إضافة وقت محاضرة
+                            <i class="ph ph-plus"></i> إضافة
                         </button>
                         <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
-                            <i class="ph ph-floppy-disk"></i> حفظ وإرسال إشعار
+                            <i class="ph ph-floppy-disk"></i> حفظ
+                        </button>
+                        <button type="button" onclick="window.mbxPrintWeeklySchedule('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 text-xs font-bold flex items-center gap-1 border border-gray-200">
+                            <i class="ph ph-printer"></i> طباعة البرنامج
                         </button>
                     </div>` : ''}
                 </div>
@@ -51039,20 +51061,29 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             return;
         }
         const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        window._mbxCourseExamsCache = window._mbxCourseExamsCache || {};
+        window._mbxCourseExamsCache[programKey + '__' + courseKey] = list;
+        const _canOpenExam = !isTraineeOrGuest && (
+            (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin')
+            || (typeof hasPermission === 'function' && (hasPermission('editExam') || hasPermission('viewExam')))
+            || (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainer')
+        );
         body.innerHTML = list.map(ex => {
-            const name = ex.title || ex.subject || ex.examTitle || 'امتحان بدون عنوان';
+            const typeLbl = (typeof esExamTypeLabel === 'function')
+                ? esExamTypeLabel(ex)
+                : (ex.examType === 'quiz' ? 'مذاكرة' : ex.examType === 'pract' ? 'تقييم عملي' : ex.examType === 'proj' ? 'مشروع' : ex.examType === 'exam' ? 'امتحان نظري' : (ex.title || ex.subject || 'امتحان'));
             const dt = ex.examDate || ex.date || '—';
             const st = ex.status === 'completed' || ex.completed ? 'منجز' : 'مسجَّل';
             const stCls = st === 'منجز'
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : 'bg-primary/10 text-primary border-primary/20';
-            if (isTraineeOrGuest) {
+            if (!_canOpenExam) {
                 return `
                 <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <div class="min-w-0 flex items-center gap-2">
                         <i class="ph ph-lock-simple text-gray-400 shrink-0" title="محتوى الأسئلة غير متاح للطلاب"></i>
                         <div class="min-w-0">
-                            <p class="text-sm font-bold text-gray-800 truncate">${esc(name)}</p>
+                            <p class="text-sm font-bold text-gray-800 truncate">${esc(typeLbl)}</p>
                             <p class="text-[11px] text-gray-500 flex items-center gap-1"><i class="ph ph-calendar-blank"></i> ${esc(dt)}</p>
                         </div>
                     </div>
@@ -51064,7 +51095,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             const safeId = String(ex.id || '').replace(/'/g, "\\'");
             return `
             <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:border-primary/50 transition-colors"
-                 onclick="if(typeof emsOpenExamDetail==='function'){emsOpenExamDetail('${safePk}','${safeCk}','${safeId}');}else if(typeof showRegisteredExamsView==='function'){showRegisteredExamsView();}">
+                 onclick="window.mbxOpenCourseExam('${safePk}','${safeCk}','${safeId}')">
                 <div class="min-w-0 flex items-center gap-2">
                     <i class="ph ph-file-text text-primary shrink-0"></i>
                     <div class="min-w-0">
@@ -51179,12 +51210,24 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         yInp.value = selYear;
 
         const allMods = Array.isArray(prog.modules) ? prog.modules : [];
+        const _yMap = { 'الأولى': 1, 'الأول': 1, 'الاولى': 1, 'الثانية': 2, 'الثاني': 2, 'الثالثة': 3, 'الثالث': 3, 'الرابعة': 4, 'الرابع': 4, 'الخامسة': 5, 'الخامس': 5, 'السادسة': 6, 'السادس': 6 };
+        const _sMap = { 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4, 'صيفي': 5 };
+        const _rank = (txt, map) => {
+            const s = String(txt || '').trim();
+            if (!s) return 0;
+            for (const [k, v] of Object.entries(map)) { if (s.includes(k)) return v; }
+            const n = parseInt(s, 10);
+            return isNaN(n) ? 0 : n;
+        };
+        const syR = _rank(selYear, _yMap);
+        const ssR = _rank(selSem, _sMap);
+
         const filtered = allMods.filter(m => {
             if (!m || !m.name) return false;
-            const my = String(m.year || '').trim();
-            const ms = String(m.semester || '').trim();
-            const yOk = !selYear || !my || my === selYear;
-            const sOk = !selSem  || !ms || ms === selSem;
+            const myR = _rank(m.year, _yMap);
+            const msR = _rank(m.semester, _sMap);
+            const yOk = !selYear || (syR && myR ? myR === syR : String(m.year || '').trim() === selYear);
+            const sOk = !selSem  || (ssR && msR ? msR === ssR : String(m.semester || '').trim() === selSem);
             return yOk && sOk;
         });
 
@@ -51192,33 +51235,99 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         const opts = ['<option value="">— اختر المقرر —</option>'];
         filtered.forEach(m => {
             const safeVal = String(m.name).replace(/"/g, '&quot;');
-            opts.push(`<option value="${safeVal}" ${curName === m.name ? 'selected' : ''}>${safeVal}</option>`);
+            const safeMid = String(m.id || '').replace(/"/g, '&quot;');
+            opts.push(`<option value="${safeVal}" data-module-id="${safeMid}" ${curName === m.name ? 'selected' : ''}>${safeVal}</option>`);
         });
         opts.push(`<option value="__manual__" ${curName && !filtered.some(m => m.name === curName) ? 'selected' : ''}>أخرى (إدخال يدوي)</option>`);
         cSel.innerHTML = opts.join('');
         cSel.classList.remove('hidden');
 
         if (cSel.value === '__manual__') {
+            window._mbxPendingLinkModule = null;
             cInp.classList.remove('hidden');
         } else if (cSel.value) {
+            const selOpt = cSel.options[cSel.selectedIndex];
+            const mid = selOpt ? selOpt.getAttribute('data-module-id') : '';
+            window._mbxPendingLinkModule = mid ? { programKey: pSel.value, moduleId: mid } : null;
             cInp.value = cSel.value;
             cInp.classList.add('hidden');
         } else {
+            window._mbxPendingLinkModule = null;
             cInp.classList.add('hidden');
         }
     };
 
     window.acOnCourseNameSelectChange = function () {
+        const pSel = document.getElementById('acProgramSelect');
         const cSel = document.getElementById('acCourseNameSelect');
         const cInp = document.getElementById('acCourseNameInput');
         if (!cSel || !cInp) return;
         if (cSel.value === '__manual__') {
+            window._mbxPendingLinkModule = null;
             cInp.classList.remove('hidden');
             cInp.focus();
         } else {
+            const selOpt = cSel.options[cSel.selectedIndex];
+            const mid = selOpt ? selOpt.getAttribute('data-module-id') : '';
+            window._mbxPendingLinkModule = (mid && pSel && pSel.value) ? { programKey: pSel.value, moduleId: mid } : null;
             cInp.value = cSel.value || '';
             cInp.classList.add('hidden');
         }
+    };
+})();
+</script>
+
+<script>
+(function () {
+    'use strict';
+
+    window.mbxSyncProgramYearsVisibility = function () {
+        const sel = document.getElementById('programTypeSelect');
+        const wrap = document.getElementById('programYearsConfigWrap');
+        if (!sel || !wrap) return;
+        const isTraining = (sel.value || '') === 'دورة تدريبية';
+        wrap.classList.toggle('hidden', isTraining);
+    };
+
+    window.mbxOpenCourseExam = function (programKey, courseKey, examId) {
+        const list = (window._mbxCourseExamsCache && window._mbxCourseExamsCache[programKey + '__' + courseKey]) || [];
+        const ex = list.find(x => x && x.id === examId);
+        if (ex && typeof emsShowExamViewer === 'function') {
+            emsShowExamViewer(programKey, courseKey, ex);
+            return;
+        }
+        if (typeof showRegisteredExamsView === 'function') showRegisteredExamsView();
+    };
+
+    window.mbxPrintWeeklySchedule = function (programKey, courseKey) {
+        const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
+        const course = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === courseKey) : null;
+        if (!prog || !course || !course.weeklySchedule) {
+            if (typeof showToast === 'function') showToast('لا يوجد جدول أسبوعي للطباعة', 'warning');
+            return;
+        }
+        const sched = course.weeklySchedule;
+        const slots = Array.isArray(sched.slots) ? sched.slots : [];
+        const cells = sched.cells || {};
+        const dayNames = { saturday:'السبت', sunday:'الأحد', monday:'الإثنين', tuesday:'الثلاثاء', wednesday:'الأربعاء', thursday:'الخميس', friday:'الجمعة' };
+        const days = Array.isArray(course.days) && course.days.length ? course.days : ['sunday','monday','tuesday','wednesday','thursday'];
+        const mods = Array.isArray(prog.modules) ? prog.modules : [];
+        const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const head = slots.map(sl => `<th>${esc(sl.start)} – ${esc(sl.end)}</th>`).join('');
+        const body = days.map(d => {
+            const tds = slots.map(sl => {
+                const c = cells[d + '__' + sl.id] || {};
+                const mod = mods.find(m => m && (m.id === c.moduleId || m.name === c.moduleName));
+                const title = mod ? mod.name : (c.moduleName || c.subject || '—');
+                const inst = c.instructor || (mod && mod.instructorName) || '';
+                return `<td><div><strong>${esc(title)}</strong></div>${inst ? `<div style="font-size:11px;color:#555">${esc(inst)}</div>` : ''}</td>`;
+            }).join('');
+            return `<tr><td style="font-weight:bold;background:#f4f8f9">${dayNames[d] || d}</td>${tds}</tr>`;
+        }).join('');
+        const w = window.open('', '_blank');
+        if (!w) { if (typeof showToast === 'function') showToast('اسمح بفتح النوافذ المنبثقة للطباعة', 'warning'); return; }
+        w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>طباعة البرنامج الأسبوعي</title><style>body{font-family:Cairo,Tahoma,sans-serif;padding:24px;direction:rtl}h2{color:#0790AC;margin:0 0 6px}p{margin:0 0 16px;color:#555;font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:10px;text-align:center;font-size:13px}th{background:#0790AC;color:#fff}@media print{button{display:none}}</style></head><body><h2>البرنامج الأسبوعي — ${esc(prog.title || '')}</h2><p>الدفعة: ${esc(course.code || '')} ${course.year ? '• ' + esc(course.year) : ''} ${course.semester ? '• ' + esc(course.semester) : ''}</p><table><thead><tr><th>اليوم</th>${head}</tr></thead><tbody>${body}</tbody></table><script>window.onload=function(){window.print();}</` + `script></body></html>`);
+        w.document.close();
     };
 })();
 </script>
