@@ -19565,6 +19565,7 @@
         // ======== نهاية المرحلة 3 ========
 
         function renderCourseDetailsContent(program, course) {
+            const isGuest = document.body.classList.contains('guest-mode');
             const statusActive = course.status === 'active';
             const programKey = Object.keys(programsData).find(k => programsData[k] === program);
             const daysLabel = (course.days || []).map(d => {
@@ -48520,7 +48521,9 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
     window._mbxShowAllBatchModules = window._mbxShowAllBatchModules || {};
     window.mbxToggleShowAllBatchModules = function (programKey, batchKey) {
         window._mbxShowAllBatchModules[batchKey] = !window._mbxShowAllBatchModules[batchKey];
-        if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(programKey, batchKey);
+        const _p = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
+        const _c = _p && Array.isArray(_p.courses) ? _p.courses.find(c => c && (c.key === batchKey || c.id === batchKey)) : null;
+        if (_p && _c && typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(_p, _c);
     };
 
     window.renderProgramModulesCardHTML = function (programKey, program, batchKey) {
@@ -50301,7 +50304,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             }
             if (typeof buildSidebarPrograms === 'function') buildSidebarPrograms();
             if (typeof showToast === 'function') showToast(`✅ تم نسخ ${students.length} طالب إلى دفعة جديدة (${newCode}) مع الاحتفاظ بأسمائهم هنا`, 'success', 4500);
-            if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(programKey, newKey);
+            if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(prog, clonedCourse);
         } catch (err) {
             console.error('promote batch error:', err);
             if (typeof showToast === 'function') showToast('❌ تعذّر إنشاء الدفعة الجديدة', 'error');
