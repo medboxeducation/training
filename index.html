@@ -1278,7 +1278,7 @@
                 <button class="glass-element px-3 py-2 rounded-lg font-semibold text-sm hover:text-primary flex items-center gap-1.5 transition-all" onclick="showProgramsGrid()">
                     <i class="ph ph-books"></i>
                     <span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;">
-                        <span>البرامج التدريبية</span>
+                        <span>البرامج المنجزة</span>
                         <span style="font-size:10px;font-weight:400;color:#9ca3af;">TP</span>
                     </span>
                 </button>
@@ -1599,9 +1599,9 @@
         </div>
         </div><!-- نهاية السطر الأول -->
 
-        <!-- السطر الثالث: روابط الأقسام (البرامج التدريبية، الموسوعة، الجلسات الافتراضية) — أيقونات في الموبايل، مخفي في الشاشات الكبيرة -->
+        <!-- السطر الثالث: روابط الأقسام (البرامج المنجزة، الموسوعة، الجلسات الافتراضية) — أيقونات في الموبايل، مخفي في الشاشات الكبيرة -->
         <div id="navRow3" class="flex lg:hidden items-center gap-2 border-t border-white/30 pt-2">
-            <button title="البرامج التدريبية" class="flex-1 glass-element px-3 py-2 rounded-lg font-semibold text-xs hover:text-primary flex items-center justify-center gap-1.5" onclick="showProgramsGrid()">
+            <button title="البرامج المنجزة" class="flex-1 glass-element px-3 py-2 rounded-lg font-semibold text-xs hover:text-primary flex items-center justify-center gap-1.5" onclick="showProgramsGrid()">
                 <i class="ph ph-books text-base"></i>
                 <span style="display:flex;flex-direction:column;align-items:center;line-height:1.2;">
                     <span>البرامج</span>
@@ -2197,7 +2197,7 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
 
-                    <!-- بطاقة 1: البرامج التدريبية -->
+                    <!-- بطاقة 1: البرامج المنجزة -->
                     <div class="about-feature-card group relative rounded-3xl p-5 overflow-hidden">
                         <div class="about-feature-glow" style="background: radial-gradient(circle, #0790AC 0%, transparent 70%);"></div>
                         <div class="relative flex items-start gap-4">
@@ -2205,7 +2205,7 @@
                                 <i class="ph ph-books"></i>
                             </div>
                             <div class="min-w-0">
-                                <h3 class="font-bold text-gray-800 text-base leading-tight">إدارة البرامج التدريبية</h3>
+                                <h3 class="font-bold text-gray-800 text-base leading-tight">إدارة البرامج المنجزة</h3>
                                 <p class="text-[11px] font-semibold text-cyan-600/70 mb-1.5 tracking-wide">Training Programs</p>
                                 <p class="text-xs text-gray-500 leading-relaxed">تسجيل البرامج والدورات والمتدربين مع متابعة الحضور والتقييم بشكل كامل.</p>
                             </div>
@@ -2816,7 +2816,7 @@
                 <div class="flex items-center justify-between mb-8">
                     <div class="flex items-center gap-3">
                         <i class="ph ph-books text-3xl text-primary"></i>
-                        <h2 class="text-2xl font-bold text-gray-800">البرامج التدريبية</h2>
+                        <h2 class="text-2xl font-bold text-gray-800">البرامج المنجزة</h2>
                     </div>
                     <button id="btnAddProgramGrid" title="إضافة برنامج جديد" aria-label="إدراج برنامج" class="program-actions px-3.5 sm:px-4 py-2 rounded-[10px] text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 transition-all cursor-pointer shadow-sm" style="background:var(--pd);border:1px solid #045566;" onmouseover="this.style.filter='brightness(1.08)'" onmouseout="this.style.filter=''" onclick="addProgram()">
                         <i class="ph ph-plus text-base"></i> <span>إدراج</span>
@@ -2946,26 +2946,30 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-gray-500 mb-1.5">اسم البرنامج</label>
-                                <select id="acProgramSelect" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm">
+                                <select id="acProgramSelect" onchange="window.acOnProgramChange && window.acOnProgramChange()" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm">
                                     <option value="">— اختر البرنامج —</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-gray-500 mb-1.5">اسم المقرر</label>
-                                <input type="text" id="acCourseNameInput" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm" placeholder="مثال: أساسيات علم الأدوية">
-                            </div>
-                            <div>
                                 <label class="block text-xs font-semibold text-gray-500 mb-1.5">السنة الدراسية</label>
+                                <select id="acYearSelect" onchange="window.acOnYearOrSemChange && window.acOnYearOrSemChange()" class="hidden glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm"></select>
                                 <input type="text" id="acYearInput" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm" placeholder="مثال: 2026 / 2027">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-gray-500 mb-1.5">الفصل الدراسي</label>
-                                <select id="acSemesterSelect" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm">
+                                <select id="acSemesterSelect" onchange="window.acOnYearOrSemChange && window.acOnYearOrSemChange()" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm">
                                     <option value="">— اختر الفصل الدراسي —</option>
                                     <option value="الفصل الأول">الفصل الأول</option>
                                     <option value="الفصل الثاني">الفصل الثاني</option>
+                                    <option value="الفصل الثالث">الفصل الثالث</option>
+                                    <option value="الفصل الرابع">الفصل الرابع</option>
                                     <option value="الفصل الصيفي">الفصل الصيفي</option>
                                 </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-500 mb-1.5">اسم المقرر</label>
+                                <select id="acCourseNameSelect" onchange="window.acOnCourseNameSelectChange && window.acOnCourseNameSelectChange()" class="hidden glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm mb-1.5"></select>
+                                <input type="text" id="acCourseNameInput" class="glass-panel w-full px-3 py-2.5 rounded-lg outline-none text-sm" placeholder="مثال: أساسيات علم الأدوية">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-gray-500 mb-1.5">اسم المؤلف</label>
@@ -4739,9 +4743,48 @@
                     </div>
                 </div>
 
+                <!-- حقول خاصة بالدفعات متعددة المقررات (دبلوم/معهد/بكالوريوس...) -->
+                <div id="batchAcademicFieldsWrap" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4 p-3 rounded-xl bg-primary/5 border border-primary/15">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1.5">تاريخ الانتهاء <span class="text-red-500">*</span></label>
+                        <input id="courseEndDateInput" type="date" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1.5">السنة الدراسية الحالية</label>
+                        <select id="courseYearInput" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                            <option value="السنة الأولى">السنة الأولى</option>
+                            <option value="السنة الثانية">السنة الثانية</option>
+                            <option value="السنة الثالثة">السنة الثالثة</option>
+                            <option value="السنة الرابعة">السنة الرابعة</option>
+                            <option value="السنة الخامسة">السنة الخامسة</option>
+                            <option value="السنة السادسة">السنة السادسة</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1.5">الفصل الدراسي الحالي</label>
+                        <select id="courseSemesterInput" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                            <option value="الفصل الأول">الفصل الأول</option>
+                            <option value="الفصل الثاني">الفصل الثاني</option>
+                            <option value="الفصل الثالث">الفصل الثالث</option>
+                            <option value="الفصل الرابع">الفصل الرابع</option>
+                            <option value="الفصل الصيفي">الفصل الصيفي</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1.5">عدد السنوات الدراسية</label>
+                            <input id="courseYearsCountInput" type="number" min="1" max="10" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1.5">عدد الفصول كل سنة</label>
+                            <input id="courseSemestersPerYearInput" type="number" min="1" max="4" value="2" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50">
+                        </div>
+                    </div>
+                </div>
+
                 <!-- عدد الجلسات / عدد الساعات -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                    <div id="courseSessionsFieldWrap">
                         <label class="block text-sm font-semibold text-gray-700 mb-1.5">عدد الجلسات <span class="text-red-500">*</span></label>
                         <input id="courseSessionsInput" type="number" min="1" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50" placeholder="مثال: 10">
                     </div>
@@ -4751,7 +4794,7 @@
                             class="w-full glass-panel rounded-lg px-3 py-2 text-sm bg-white/60 focus:outline-none focus:ring-2 focus:ring-primary/50"
                             placeholder="اختياري — مثال: اسم المعهد / المركز">
                     </div>
-                    <div>
+                    <div id="courseHoursFieldWrap">
                         <label class="block text-sm font-semibold text-gray-700 mb-1.5">عدد الساعات <span class="text-red-500">*</span></label>
                         <input id="courseHoursInput" type="number" min="1" class="w-full glass-panel rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50" placeholder="مثال: 20">
                     </div>
@@ -17777,7 +17820,7 @@
             header.className = 'flex items-center gap-2 px-1 pb-2 mb-1 border-b border-white/30';
             header.innerHTML = `
                 <i class="ph ph-books text-primary text-base"></i>
-                <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">البرامج التدريبية</span>
+                <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">البرامج المنجزة</span>
             `;
             list.appendChild(header);
 
@@ -18006,13 +18049,15 @@
         // توليد تواريخ جلسات الدورة بناءً على تاريخ البداية + أيام الدورة + عدد الجلسات
         function getCourseSessionDates(course) {
             const selectedDayIndices = (course.days || []).map(d => dayKeyToIndex[d]).filter(i => i !== undefined);
+            const hasEndDate = !!(course.endDate && course.startDate && course.endDate >= course.startDate);
             const sessionsNeeded = parseInt(course.sessions, 10) || 0;
             const result = [];
-            if (!course.startDate || selectedDayIndices.length === 0 || sessionsNeeded <= 0) return result;
+            if (!course.startDate || selectedDayIndices.length === 0 || (!hasEndDate && sessionsNeeded <= 0)) return result;
 
             const cursor = new Date(course.startDate + 'T00:00:00');
+            const endLimit = hasEndDate ? new Date(course.endDate + 'T23:59:59') : null;
             let guard = 0;
-            while (result.length < sessionsNeeded && guard < 3000) {
+            while ((hasEndDate ? cursor <= endLimit : result.length < sessionsNeeded) && guard < 3000) {
                 if (selectedDayIndices.includes(cursor.getDay())) {
                     const y = cursor.getFullYear();
                     const m = String(cursor.getMonth() + 1).padStart(2, '0');
@@ -19691,10 +19736,10 @@
                         <div class="glass-element rounded-xl p-5">
                             <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
                                 <h3 class="font-bold text-base text-primary flex items-center gap-2">
-                                    <i class="ph ph-info"></i> معلومات الدفعة
+                                    <i class="ph ph-info"></i> معلومات عامة
                                 </h3>
-                                ${(!isGuest && hasPermission('addCourse')) ? `<button type="button" onclick="window.mbxPromoteBatchStudents && window.mbxPromoteBatchStudents('${programKey}', '${course.key}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-bold flex items-center gap-1 transition-colors" title="نسخ طلاب هذه الدفعة إلى سنة/فصل جديد مع الاحتفاظ بأسمائهم هنا">
-                                    <i class="ph ph-copy"></i> ترفيع / نسخ الطلاب
+                                ${(!isGuest && hasPermission('addCourse') && window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `<button type="button" onclick="window.mbxPromoteBatchStudents && window.mbxPromoteBatchStudents('${programKey}', '${course.key}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-bold flex items-center gap-1 transition-colors" title="الترفع إلى سنة/فصل جديد مع الاحتفاظ بالطلاب هنا">
+                                    <i class="ph ph-arrow-fat-up"></i> الترفع
                                 </button>` : ''}
                             </div>
                             <div class="grid grid-cols-2 gap-3">
@@ -19710,6 +19755,11 @@
                                     <p class="text-[10px] text-gray-400 mb-1">تاريخ البداية</p>
                                     <p class="font-bold text-sm text-gray-800">${course.startDate || '—'}</p>
                                 </div>
+                                ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `
+                                <div class="glass-panel p-3.5 rounded-lg">
+                                    <p class="text-[10px] text-gray-400 mb-1">تاريخ الانتهاء</p>
+                                    <p class="font-bold text-sm text-gray-800">${course.endDate || '—'}</p>
+                                </div>` : ''}
                                 <div class="glass-panel p-3.5 rounded-lg">
                                     <p class="text-[10px] text-gray-400 mb-1">الحالة</p>
                                     <p class="font-bold text-sm flex items-center gap-1.5 ${statusActive ? 'text-green-600' : 'text-gray-500'}">
@@ -19717,6 +19767,17 @@
                                         ${statusActive ? 'نشطة' : 'متوقفة'}
                                     </p>
                                 </div>
+                                ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? `
+                                <div class="glass-panel p-3.5 rounded-lg">
+                                    <p class="text-[10px] text-gray-400 mb-1">عدد أيام الدوام المحتسبة</p>
+                                    <p class="font-bold text-sm text-primary">${(typeof getCourseSessionDates === 'function' ? getCourseSessionDates(course).length : (course.sessions || '—'))}</p>
+                                </div>
+                                ${(course.year || course.semester) ? `
+                                <div class="glass-panel p-3.5 rounded-lg">
+                                    <p class="text-[10px] text-gray-400 mb-1">السنة / الفصل الدراسي</p>
+                                    <p class="font-bold text-sm text-gray-800">${[course.year, course.semester].filter(Boolean).join(' • ') || '—'}</p>
+                                </div>` : ''}
+                                ` : `
                                 <div class="glass-panel p-3.5 rounded-lg">
                                     <p class="text-[10px] text-gray-400 mb-1">عدد الجلسات</p>
                                     <p class="font-bold text-sm text-gray-800">${course.sessions || '—'}</p>
@@ -19725,6 +19786,7 @@
                                     <p class="text-[10px] text-gray-400 mb-1">عدد الساعات</p>
                                     <p class="font-bold text-sm text-gray-800">${course.hours || '—'}</p>
                                 </div>
+                                `}
                                 <div class="glass-panel p-3.5 rounded-lg col-span-2">
                                     <p class="text-[10px] text-gray-400 mb-1">${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'أيام الدوام' : 'أيام الدورة'}</p>
                                     <p class="font-bold text-sm text-gray-800">${daysLabel}</p>
@@ -20006,7 +20068,10 @@
                                     </div>
                                     <div>
                                         <p class="font-bold text-sm text-primary font-mono">${course.code || course.key}</p>
-                                        <p class="text-xs text-gray-400">${course.mainTrainer || '—'} • ${course.traineesCount || 0} متدرب</p>
+                                        ${_isMultiProg
+                                            ? `<p class="text-xs text-gray-600 mt-0.5">${escapeHtml(course.year || '—')}</p>
+                                               <p class="text-[11px] text-gray-400">${escapeHtml(course.semester || '—')}</p>`
+                                            : `<p class="text-xs text-gray-400">${course.mainTrainer || '—'} • ${course.traineesCount || 0} متدرب</p>`}
                                     </div>
                                 </div>
                                 <i class="ph ph-caret-left text-gray-400"></i>
@@ -20412,6 +20477,22 @@
                     courseMainTrainerInput.placeholder = _isMultiC ? 'اضغط لاختيار المشرف العام من السجل' : 'اضغط لاختيار المدرب من السجل';
                     courseMainTrainerInput.setAttribute('onclick', `openCourseTrainerChoiceModal('courseMainTrainerInput', '${_isMultiC ? 'المشرف العام' : 'المدرب الأساسي'}')`);
                 }
+                const _bWrapE = document.getElementById('batchAcademicFieldsWrap');
+                if (_bWrapE) _bWrapE.classList.toggle('hidden', !_isMultiC);
+                const _sWrapE = document.getElementById('courseSessionsFieldWrap');
+                if (_sWrapE) _sWrapE.classList.toggle('hidden', !!_isMultiC);
+                const _hWrapE = document.getElementById('courseHoursFieldWrap');
+                if (_hWrapE) _hWrapE.classList.toggle('hidden', !!_isMultiC);
+                const _edInpE = document.getElementById('courseEndDateInput');
+                if (_edInpE) _edInpE.value = course.endDate || '';
+                const _yrInpE = document.getElementById('courseYearInput');
+                if (_yrInpE && course.year) _yrInpE.value = course.year;
+                const _smInpE = document.getElementById('courseSemesterInput');
+                if (_smInpE && course.semester) _smInpE.value = course.semester;
+                const _ycInpE = document.getElementById('courseYearsCountInput');
+                if (_ycInpE) _ycInpE.value = course.yearsCount || program.yearsCount || 2;
+                const _spInpE = document.getElementById('courseSemestersPerYearInput');
+                if (_spInpE) _spInpE.value = course.semestersPerYear || program.semestersPerYear || 2;
                 if (window.renderCourseHolidaysEditor) window.renderCourseHolidaysEditor(course.holidays || []);
                 courseCodeInput.value = course.code || '';
                 courseStartDateInput.value = course.startDate || '';
@@ -20462,24 +20543,54 @@
         }
 
         async function saveCourseModal() {
+            const program = programsData[courseModalProgramKey];
+            if (!program) { closeCourseModal(); return; }
+            const _isMultiSave = !!(window.isMultiCourseProgram && window.isMultiCourseProgram(program));
+
             const startDate = courseStartDateInput.value;
-            const sessions = parseInt(courseSessionsInput.value, 10);
-            const hours = parseInt(courseHoursInput.value, 10);
+            const endDate = document.getElementById('courseEndDateInput')?.value || '';
+            const year = _isMultiSave ? (document.getElementById('courseYearInput')?.value || '') : '';
+            const semester = _isMultiSave ? (document.getElementById('courseSemesterInput')?.value || '') : '';
+            const yearsCount = _isMultiSave ? (parseInt(document.getElementById('courseYearsCountInput')?.value || '2', 10) || 2) : null;
+            const semestersPerYear = _isMultiSave ? (parseInt(document.getElementById('courseSemestersPerYearInput')?.value || '2', 10) || 2) : null;
+            const holidays = window.getCourseHolidaysFromForm ? window.getCourseHolidaysFromForm() : [];
             const days = getSelectedCourseDays();
             const mainTrainer = courseMainTrainerInput.value.trim();
 
-            if (!startDate || isNaN(sessions) || sessions < 1 || isNaN(hours) || hours < 1 || days.length === 0 || !mainTrainer) {
-                alert('يرجى تعبئة جميع الحقول المطلوبة: تاريخ البداية، عدد الجلسات، عدد الساعات، أيام الدورة، واسم المدرب الأساسي.');
-                return;
+            let sessions = parseInt(courseSessionsInput.value, 10);
+            let hours = parseInt(courseHoursInput.value, 10);
+
+            if (_isMultiSave) {
+                if (!startDate || !endDate || days.length === 0 || !mainTrainer) {
+                    alert('يرجى تعبئة جميع الحقول المطلوبة: تاريخ البداية، تاريخ الانتهاء، أيام الدوام، واسم المشرف العام.');
+                    return;
+                }
+                if (endDate < startDate) {
+                    alert('تاريخ الانتهاء يجب أن يكون بعد تاريخ البداية.');
+                    return;
+                }
+                const calcDates = (typeof getCourseSessionDates === 'function')
+                    ? getCourseSessionDates({ startDate, endDate, days, holidays })
+                    : [];
+                sessions = calcDates.length || 1;
+                hours = isNaN(hours) || hours < 1 ? 0 : hours;
+            } else {
+                if (!startDate || isNaN(sessions) || sessions < 1 || isNaN(hours) || hours < 1 || days.length === 0 || !mainTrainer) {
+                    alert('يرجى تعبئة جميع الحقول المطلوبة: تاريخ البداية، عدد الجلسات، عدد الساعات، أيام الدورة، واسم المدرب الأساسي.');
+                    return;
+                }
             }
 
-            const program = programsData[courseModalProgramKey];
-            if (!program) { closeCourseModal(); return; }
             if (!program.courses) program.courses = [];
 
             const data = {
                 code: courseCodeInput.value.trim(),
                 startDate: startDate,
+                endDate: _isMultiSave ? endDate : '',
+                year: year,
+                semester: semester,
+                yearsCount: yearsCount,
+                semestersPerYear: semestersPerYear,
                 sessions: sessions,
                 hours: hours,
                 days: days,
@@ -48934,15 +49045,31 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         const bSem  = batchObj && batchObj.semester ? String(batchObj.semester).trim() : '';
         const hasFilter = !!(batchObj && (bYear || bSem));
         const showAll = !!(batchKey && window._mbxShowAllBatchModules[batchKey]);
-        const mods = (hasFilter && !showAll)
+        const _normRank = (txt, map) => {
+            const s = String(txt || '').trim();
+            if (!s) return 99;
+            for (const [k, v] of Object.entries(map)) { if (s.includes(k)) return v; }
+            const num = parseInt(s, 10);
+            return isNaN(num) ? 50 : num;
+        };
+        const _yearMap = { 'الأولى': 1, 'الأول': 1, 'الاولى': 1, 'الثانية': 2, 'الثاني': 2, 'الثالثة': 3, 'الثالث': 3, 'الرابعة': 4, 'الرابع': 4, 'الخامسة': 5, 'الخامس': 5, 'السادسة': 6, 'السادس': 6 };
+        const _semMap  = { 'الأول': 1, 'الاول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4, 'صيفي': 5 };
+        const _rawMods = (hasFilter && !showAll)
             ? allMods.filter(m => {
                 const mYear = m && m.year ? String(m.year).trim() : '';
                 const mSem  = m && m.semester ? String(m.semester).trim() : '';
-                const yOk = !bYear || !mYear || mYear === bYear;
-                const sOk = !bSem  || !mSem  || mSem  === bSem;
+                const yOk = !bYear || mYear === bYear;
+                const sOk = !bSem  || mSem  === bSem;
                 return yOk && sOk;
             })
-            : allMods;
+            : [...allMods];
+        const mods = [..._rawMods].sort((a, b) => {
+            const yd = _normRank(a?.year, _yearMap) - _normRank(b?.year, _yearMap);
+            if (yd !== 0) return yd;
+            const sd = _normRank(a?.semester, _semMap) - _normRank(b?.semester, _semMap);
+            if (sd !== 0) return sd;
+            return String(a?.name || '').localeCompare(String(b?.name || ''), 'ar');
+        });
         const canAdd = _canManagePrograms('add');
         const canEdit = _canManagePrograms('edit');
         const canDel = _canManagePrograms('delete');
@@ -48973,7 +49100,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <div class="space-y-1 min-w-0">
                                 <p class="font-bold text-sm text-gray-900 truncate flex items-center gap-1.5 flex-wrap">
                                     <i class="ph ph-book-open text-primary"></i> ${_esc(m.name)}
-                                    ${m.academicCourseId ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">مرتبط بالموسوعة</span>' : ''}
+
                                 </p>
                                 <p class="text-xs text-gray-600 flex items-center gap-1"><i class="ph ph-chalkboard-teacher text-primary/80"></i> ${_esc(instText)}</p>
                                 <p class="text-[11px] text-gray-400">${_esc(yrSem || '—')}</p>
@@ -48981,7 +49108,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                             <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
                                 ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
                                 ${canDel ? `<button type="button" title="حذف المقرر" onclick="window.deleteProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-sm"></i></button>` : ''}
-                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})" class="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center"><i class="ph ph-caret-left text-sm"></i></button>
+                                <button type="button" onclick="window.openProgramModuleView('${programKey}', '${_esc(m.id)}'${_bkArg})" class="px-2.5 h-8 rounded-lg ${m.academicCourseId ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'} text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors">${m.academicCourseId ? '<i class="ph ph-book-open text-xs"></i> ' : ''}عرض المقرر</button>
                             </div>
                         </div>`;
                     }).join('')}
@@ -50680,32 +50807,140 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
     };
 
     // 4. نسخ طلاب الدفعة عند الترفيع لسنة/فصل جديد مع الاحتفاظ بأسمائهم في الفصل السابق
-    window.mbxPromoteBatchStudents = async function (programKey, courseKey) {
+    window.mbxPromoteBatchStudents = function (programKey, courseKey) {
         const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
         const srcCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === courseKey) : null;
         if (!prog || !srcCourse) return;
         const students = Array.isArray(srcCourse.traineesList) ? [...srcCourse.traineesList] : [];
         if (!students.length) {
-            if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب في هذه الدفعة لنسخهم', 'warning');
+            if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب في هذه الدفعة للترفع', 'warning');
             return;
         }
-        const targetYear = prompt('أدخل السنة الدراسية الجديدة للدفعة (مثال: السنة الثانية أو 2027):', srcCourse.year || '');
-        if (targetYear === null) return;
-        const targetSemester = prompt('أدخل الفصل الدراسي الجديد (الأول / الثاني / الثالث / صيفي):', srcCourse.semester === 'الأول' ? 'الثاني' : 'الأول');
-        if (targetSemester === null) return;
-        const newCode = (srcCourse.code || 'B') + '-' + (targetSemester.trim().slice(0, 1) || 'N') + Math.floor(10 + Math.random() * 89);
+        const existing = document.getElementById('mbxPromoteModal');
+        if (existing) existing.remove();
+
+        const totalMods = Array.isArray(prog.modules) ? prog.modules.length : 0;
+        const gradesMap = srcCourse.grades || {};
+
+        const getStudentSummary = (name) => {
+            const g = gradesMap[name] || {};
+            let total = 0;
+            let count = 0;
+            if (typeof g === 'number') {
+                total = g;
+                count = totalMods || 1;
+            } else if (g && typeof g === 'object') {
+                if (typeof g.total === 'number' && !isNaN(g.total)) {
+                    total = g.total;
+                } else {
+                    const nums = Object.values(g).map(v => parseFloat(v)).filter(v => !isNaN(v));
+                    if (nums.length) total = Math.round((nums.reduce((a, b) => a + b, 0) * 10)) / 10;
+                }
+                count = totalMods || Object.keys(g).length || 0;
+            }
+            const passed = total >= 50;
+            return { total: Math.round(total * 10) / 10, count, passed };
+        };
+
+        const years = ['السنة الأولى', 'السنة الثانية', 'السنة الثالثة', 'السنة الرابعة', 'السنة الخامسة', 'السنة السادسة'];
+        const sems  = ['الفصل الأول', 'الفصل الثاني', 'الفصل الثالث', 'الفصل الرابع', 'الفصل الصيفي'];
+        const curSemIdx = sems.indexOf(srcCourse.semester || '');
+        const defaultSem = curSemIdx === 0 ? sems[1] : sems[0];
+
+        const modal = document.createElement('div');
+        modal.id = 'mbxPromoteModal';
+        modal.className = 'fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm';
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+        const rowsHTML = students.map((name) => {
+            const info = getStudentSummary(name);
+            const badgeCls = info.passed
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-red-50 text-red-600 border-red-200';
+            const safeVal = String(name).replace(/"/g, '&quot;');
+            return `
+                <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl glass-panel hover:border-primary/40 cursor-pointer transition">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <input type="checkbox" class="mbx-promote-cb accent-primary w-4 h-4 shrink-0" value="${safeVal}" checked>
+                        <span class="font-semibold text-sm text-gray-800 truncate">${escapeHtml(name)}</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-[11px] text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">المقررات: ${info.count}</span>
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${badgeCls}">${info.total}% ${info.passed ? 'ناجح' : 'راسب'}</span>
+                    </div>
+                </label>`;
+        }).join('');
+
+        modal.innerHTML = `
+            <div class="bg-white/95 rounded-2xl shadow-2xl border border-white/60 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                        <i class="ph ph-arrow-fat-up text-lg"></i> الترفع — ${escapeHtml(srcCourse.code || '')}
+                    </h3>
+                    <button type="button" onclick="document.getElementById('mbxPromoteModal')?.remove()" class="w-8 h-8 rounded-full glass-icon-btn text-red-500 flex items-center justify-center"><i class="ph ph-x"></i></button>
+                </div>
+                <div class="p-5 overflow-y-auto space-y-4 flex-1">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">السنة الدراسية المستهدفة</label>
+                            <select id="mbxPromoteTargetYear" class="w-full glass-panel rounded-lg px-3 py-2 text-sm">
+                                ${years.map(y => `<option value="${y}" ${y === (srcCourse.year || '') ? 'selected' : ''}>${y}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">الفصل الدراسي المستهدف</label>
+                            <select id="mbxPromoteTargetSem" class="w-full glass-panel rounded-lg px-3 py-2 text-sm">
+                                ${sems.map(s => `<option value="${s}" ${s === defaultSem ? 'selected' : ''}>${s}</option>`).join('')}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gray-600">الطلاب (${students.length}) — أزل العلامة عن الطالب غير المرغوب ترفيعه</span>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="document.querySelectorAll('#mbxPromoteModal .mbx-promote-cb').forEach(c=>c.checked=true)" class="text-[11px] text-primary hover:underline">تحديد الكل</button>
+                            <button type="button" onclick="document.querySelectorAll('#mbxPromoteModal .mbx-promote-cb').forEach(c=>c.checked=false)" class="text-[11px] text-gray-500 hover:underline">إلغاء الكل</button>
+                        </div>
+                    </div>
+                    <div class="space-y-2">${rowsHTML}</div>
+                </div>
+                <div class="px-5 py-3.5 border-t border-gray-100 flex items-center justify-end gap-2 bg-gray-50/70">
+                    <button type="button" onclick="document.getElementById('mbxPromoteModal')?.remove()" class="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-200 transition">إلغاء</button>
+                    <button type="button" onclick="window.mbxConfirmPromoteBatch('${programKey}','${courseKey}')" class="px-5 py-2 rounded-xl text-xs font-bold bg-primary text-white hover:bg-primary/90 flex items-center gap-1.5 transition">
+                        <i class="ph ph-check-circle"></i> تنفيذ الترفع
+                    </button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    };
+
+    window.mbxConfirmPromoteBatch = async function (programKey, courseKey) {
+        const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
+        const srcCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === courseKey) : null;
+        if (!prog || !srcCourse) return;
+
+        const checked = Array.from(document.querySelectorAll('#mbxPromoteModal .mbx-promote-cb:checked')).map(c => c.value);
+        if (!checked.length) {
+            if (typeof showToast === 'function') showToast('⚠️ يرجى تحديد طالب واحد على الأقل للترفع', 'warning');
+            return;
+        }
+        const targetYear = document.getElementById('mbxPromoteTargetYear')?.value || '';
+        const targetSemester = document.getElementById('mbxPromoteTargetSem')?.value || '';
+        const newCode = (srcCourse.code || 'B') + '-' + (targetSemester.replace('الفصل ', '').trim().slice(0, 1) || 'N') + Math.floor(10 + Math.random() * 89);
         const newKey = 'course_' + Date.now();
         const clonedCourse = {
             key: newKey,
             code: newCode,
-            year: targetYear.trim(),
-            semester: targetSemester.trim(),
+            year: targetYear,
+            semester: targetSemester,
+            yearsCount: srcCourse.yearsCount || prog.yearsCount || 2,
+            semestersPerYear: srcCourse.semestersPerYear || prog.semestersPerYear || 2,
             startDate: '',
             endDate: '',
+            days: Array.isArray(srcCourse.days) ? [...srcCourse.days] : [],
             status: 'active',
             mainTrainer: srcCourse.mainTrainer || '',
-            traineesList: [...students],
-            traineesCount: students.length,
+            traineesList: [...checked],
+            traineesCount: checked.length,
             grades: {},
             attendance: {}
         };
@@ -50715,8 +50950,9 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             if (typeof db !== 'undefined' && db) {
                 await db.collection('programs').doc(programKey).collection('courses').doc(newKey).set(clonedCourse);
             }
+            document.getElementById('mbxPromoteModal')?.remove();
             if (typeof buildSidebarPrograms === 'function') buildSidebarPrograms();
-            if (typeof showToast === 'function') showToast(`✅ تم نسخ ${students.length} طالب إلى دفعة جديدة (${newCode}) مع الاحتفاظ بأسمائهم هنا`, 'success', 4500);
+            if (typeof showToast === 'function') showToast(`✅ تم ترفع ${checked.length} طالب إلى الدفعة الجديدة (${newCode}) مع الاحتفاظ بأسمائهم هنا`, 'success', 4500);
             if (typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(prog, clonedCourse);
         } catch (err) {
             console.error('promote batch error:', err);
@@ -50843,5 +51079,148 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
 })();
 </script>
 
+
+<!-- ═══════════ ربط مصمم مقررات الموسوعة بالبرامج والسنوات والفصول والمقررات ═══════════ -->
+<script>
+(function () {
+    'use strict';
+
+    const YEAR_LABELS = ['السنة الأولى', 'السنة الثانية', 'السنة الثالثة', 'السنة الرابعة', 'السنة الخامسة', 'السنة السادسة', 'السنة السابعة', 'السنة الثامنة', 'السنة التاسعة', 'السنة العاشرة'];
+    const SEM_LABELS  = ['الفصل الأول', 'الفصل الثاني', 'الفصل الثالث', 'الفصل الرابع'];
+
+    function _getProg(pk) {
+        return (pk && typeof programsData !== 'undefined') ? (programsData[pk] || null) : null;
+    }
+
+    function _isMultiProg(prog) {
+        if (!prog) return false;
+        if (typeof window.isMultiCourseProgram === 'function') return !!window.isMultiCourseProgram(prog);
+        const t = String(prog.programType || prog.type || '');
+        return /دبلوم|معهد|بكالوريوس|كلية|ماجستير/.test(t);
+    }
+
+    function _getYearsCount(prog) {
+        let n = parseInt(prog?.yearsCount || 0, 10);
+        if (!n && Array.isArray(prog?.courses)) {
+            const c = prog.courses.find(x => x && parseInt(x.yearsCount || 0, 10) > 0);
+            if (c) n = parseInt(c.yearsCount, 10);
+        }
+        return n > 0 ? Math.min(n, 10) : 4;
+    }
+
+    function _getSemestersPerYear(prog) {
+        let n = parseInt(prog?.semestersPerYear || 0, 10);
+        if (!n && Array.isArray(prog?.courses)) {
+            const c = prog.courses.find(x => x && parseInt(x.semestersPerYear || 0, 10) > 0);
+            if (c) n = parseInt(c.semestersPerYear, 10);
+        }
+        return n > 0 ? Math.min(n, 4) : 2;
+    }
+
+    window.acOnProgramChange = function () {
+        const pSel = document.getElementById('acProgramSelect');
+        const ySel = document.getElementById('acYearSelect');
+        const yInp = document.getElementById('acYearInput');
+        const sSel = document.getElementById('acSemesterSelect');
+        const cSel = document.getElementById('acCourseNameSelect');
+        const cInp = document.getElementById('acCourseNameInput');
+        if (!pSel || !ySel || !yInp || !sSel || !cSel || !cInp) return;
+
+        const prog = _getProg(pSel.value);
+        const multi = _isMultiProg(prog);
+
+        if (!multi) {
+            ySel.classList.add('hidden');
+            yInp.classList.remove('hidden');
+            cSel.classList.add('hidden');
+            cInp.classList.remove('hidden');
+            return;
+        }
+
+        const yCount = _getYearsCount(prog);
+        const curY = (ySel.value || yInp.value || '').trim();
+        const yOpts = ['<option value="">— اختر السنة الدراسية —</option>'];
+        for (let i = 0; i < yCount; i++) {
+            const lbl = YEAR_LABELS[i] || `السنة ${i + 1}`;
+            yOpts.push(`<option value="${lbl}" ${curY === lbl ? 'selected' : ''}>${lbl}</option>`);
+        }
+        ySel.innerHTML = yOpts.join('');
+        ySel.classList.remove('hidden');
+        yInp.classList.add('hidden');
+        if (ySel.value) yInp.value = ySel.value;
+
+        const sCount = _getSemestersPerYear(prog);
+        const curS = (sSel.value || '').trim();
+        const sOpts = ['<option value="">— اختر الفصل الدراسي —</option>'];
+        for (let i = 0; i < sCount; i++) {
+            const lbl = SEM_LABELS[i] || `الفصل ${i + 1}`;
+            sOpts.push(`<option value="${lbl}" ${curS === lbl ? 'selected' : ''}>${lbl}</option>`);
+        }
+        sOpts.push(`<option value="الفصل الصيفي" ${curS === 'الفصل الصيفي' ? 'selected' : ''}>الفصل الصيفي</option>`);
+        sSel.innerHTML = sOpts.join('');
+
+        window.acOnYearOrSemChange();
+    };
+
+    window.acOnYearOrSemChange = function () {
+        const pSel = document.getElementById('acProgramSelect');
+        const ySel = document.getElementById('acYearSelect');
+        const yInp = document.getElementById('acYearInput');
+        const sSel = document.getElementById('acSemesterSelect');
+        const cSel = document.getElementById('acCourseNameSelect');
+        const cInp = document.getElementById('acCourseNameInput');
+        if (!pSel || !ySel || !yInp || !sSel || !cSel || !cInp) return;
+
+        const prog = _getProg(pSel.value);
+        if (!_isMultiProg(prog)) return;
+
+        const selYear = (ySel.value || '').trim();
+        const selSem  = (sSel.value || '').trim();
+        yInp.value = selYear;
+
+        const allMods = Array.isArray(prog.modules) ? prog.modules : [];
+        const filtered = allMods.filter(m => {
+            if (!m || !m.name) return false;
+            const my = String(m.year || '').trim();
+            const ms = String(m.semester || '').trim();
+            const yOk = !selYear || !my || my === selYear;
+            const sOk = !selSem  || !ms || ms === selSem;
+            return yOk && sOk;
+        });
+
+        const curName = (cInp.value || '').trim();
+        const opts = ['<option value="">— اختر المقرر —</option>'];
+        filtered.forEach(m => {
+            const safeVal = String(m.name).replace(/"/g, '&quot;');
+            opts.push(`<option value="${safeVal}" ${curName === m.name ? 'selected' : ''}>${safeVal}</option>`);
+        });
+        opts.push(`<option value="__manual__" ${curName && !filtered.some(m => m.name === curName) ? 'selected' : ''}>أخرى (إدخال يدوي)</option>`);
+        cSel.innerHTML = opts.join('');
+        cSel.classList.remove('hidden');
+
+        if (cSel.value === '__manual__') {
+            cInp.classList.remove('hidden');
+        } else if (cSel.value) {
+            cInp.value = cSel.value;
+            cInp.classList.add('hidden');
+        } else {
+            cInp.classList.add('hidden');
+        }
+    };
+
+    window.acOnCourseNameSelectChange = function () {
+        const cSel = document.getElementById('acCourseNameSelect');
+        const cInp = document.getElementById('acCourseNameInput');
+        if (!cSel || !cInp) return;
+        if (cSel.value === '__manual__') {
+            cInp.classList.remove('hidden');
+            cInp.focus();
+        } else {
+            cInp.value = cSel.value || '';
+            cInp.classList.add('hidden');
+        }
+    };
+})();
+</script>
 </body>
 </html>
