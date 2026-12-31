@@ -15768,7 +15768,43 @@
             if (!db)       { showErr('لا يوجد اتصال بقاعدة البيانات حالياً — حاول لاحقاً'); return; }
             if (!navigator.onLine) { showErr('لا يوجد اتصال بالإنترنت — حاول مرة أخرى عند عودة الاتصال'); return; }
             if (errEl) errEl.classList.add('hidden');
-        
+            // ── منع تكرار الطلب أو التسجيل بنفس البريد الإلكتروني أو الرقم الوطني (في جميع الحالات) ──
+            const _normEmail = email.trim().toLowerCase();
+            const _normNatId = (val('NationalId') || '').trim().replace(/\s+/g, '');
+            const _chkSameNat = (a) => {
+                if (!_normNatId) return false;
+                return String(a || '').trim().replace(/\s+/g, '') === _normNatId;
+            };
+            try {
+                const _allExisting = [
+                    ...(Array.isArray(registryTrainees) ? registryTrainees : []),
+                    ...(Array.isArray(registryTrainers) ? registryTrainers : [])
+                ];
+                const _dupReg = _allExisting.find(x =>
+                    x && ((x.email && String(x.email).trim().toLowerCase() === _normEmail) || _chkSameNat(x.nationalId))
+                );
+                if (_dupReg) {
+                    const _why = (_dupReg.email && String(_dupReg.email).trim().toLowerCase() === _normEmail) ? 'البريد الإلكتروني' : 'الرقم الوطني';
+                    showErr(`عذراً، هذا ${_why} مسجّل مسبقاً في النظام ولا يمكن إرسال طلب جديد.`);
+                    return;
+                }
+                const _reqSnap = await db.collection('registration_requests').get();
+                for (const _doc of _reqSnap.docs) {
+                    const _rd = _doc.data() || {};
+                    const _re = String(_rd.email || (_rd.data && _rd.data.email) || '').trim().toLowerCase();
+                    const _rn = _rd.data && _rd.data.nationalId;
+                    if (_re === _normEmail || _chkSameNat(_rn)) {
+                        const _stMap = { pending: 'قيد الانتظار', accepted: 'مقبول', rejected: 'مرفوض' };
+                        const _stLbl = _stMap[_rd.status] || 'موجود';
+                        const _why = _re === _normEmail ? 'البريد الإلكتروني' : 'الرقم الوطني';
+                        showErr(`عذراً، تم رفض الطلب لأن هذا ${_why} لديه طلب تسجيل مسبق (الحالة: ${_stLbl}).`);
+                        return;
+                    }
+                }
+            } catch (_dupErr) {
+                console.warn('Duplicate check warning:', _dupErr);
+            }
+
             const data = {
                 nameAr, nameEn, phone,
                 whatsappCode: el('WhatsappCode')?.value || '+963',
@@ -19786,6 +19822,8 @@
                 <!-- جدول التقييم — عرض كامل (مخفي بالكامل عن المتدرب) -->
                 <div class="staff-only">
                 ${buildAssessmentSetupHTML(programKey, course)}
+                        <!-- بطاقة الامتحانات المرتبطة بالدورة/الدفعة (ممنوع على الطلاب فتح الأسئلة) -->
+                        ${window.mbxRenderCourseExamsCardShell ? window.mbxRenderCourseExamsCardShell(programKey, course) : ''}
                 </div>
 
                 <!-- جدول الدرجات الشامل — عرض كامل (يُظهر للمتدرب صفّه فقط) -->
@@ -29588,6 +29626,31 @@ ${blocksHtml}
                 _paperCorrectionBatch.students = [];
                 _paperCorrectionBatch.viewMode = 'setup';
                 _paperCorrectionBatch.activeStudentId = null;
+                try {
+                    const _prog = programsData[programKey];
+                    const _crs = _prog && Array.isArray(_prog.courses) ? _prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey)) : null;
+                    const _roster = (_crs && Array.isArray(_crs.traineesList)) ? _crs.traineesList : [];
+                    _roster.forEach(rawName => {
+                        const nm = String(rawName || '').trim();
+                        if (!nm) return;
+                        _paperCorrectionBatch.students.push({
+                            id: 'pcs_' + (++_paperCorrectionStudentSeq) + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                            name: nm,
+                            nameSource: 'roster',
+                            nameConfidence: 1,
+                            images: [],
+                            answers: {},
+                            ocrConfidence: {},
+                            ocrEvidence: {},
+                            usedOcr: false,
+                            analyzed: false,
+                            analysisError: null,
+                            grading: null,
+                            manualMarks: {},
+                            examStatus: ''
+                        });
+                    });
+                } catch (_rErr) { console.warn('roster preload warning:', _rErr); }
             }
 
             if (labels[source]) showToast('✅ ' + labels[source] + ' — يمكنك الآن إرفاق نسخ الطلاب الورقية', 'success');
@@ -50232,7 +50295,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             const key = String(idx);
             if (!course.grades[key]) course.grades[key] = {};
             if (!Array.isArray(course.grades[key].exams)) course.grades[key].exams = [];
-            course.grades[key].exams[0] = paperCorrectionStudentFinalEarnedTotal(s);
+            const _rawEarned = paperCorrectionStudentFinalEarnedTotal(s);
+            const _rawTotal = Number(s.grading.totalMark) || 0;
+            const _wCfg = (course.assessmentConfig && Array.isArray(course.assessmentConfig.exams)) ? parseFloat(course.assessmentConfig.exams[0]) : NaN;
+            const _weighted = (!isNaN(_wCfg) && _wCfg > 0 && _rawTotal > 0)
+                ? Math.round(((_rawEarned / _rawTotal) * _wCfg) * 100) / 100
+                : _rawEarned;
+            course.grades[key].exams[0] = _weighted;
             exported++;
         });
         if (!exported) {
@@ -50309,6 +50378,115 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             console.error('promote batch error:', err);
             if (typeof showToast === 'function') showToast('❌ تعذّر إنشاء الدفعة الجديدة', 'error');
         }
+    };
+})();
+</script>
+
+
+<!-- ═══════════ بطاقة الامتحانات داخل الدورة/الدفعة + عرض العلامة النسبية وفق جدول التقييم ═══════════ -->
+<script>
+(function () {
+    'use strict';
+
+    window.mbxGetExamAssessmentWeight = function (programKey, courseKey) {
+        const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
+        const course = prog && Array.isArray(prog.courses)
+            ? prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey))
+            : null;
+        const w = (course && course.assessmentConfig && Array.isArray(course.assessmentConfig.exams))
+            ? parseFloat(course.assessmentConfig.exams[0])
+            : NaN;
+        return (!isNaN(w) && w > 0) ? w : null;
+    };
+
+    window.mbxRenderCourseExamsCardShell = function (programKey, course) {
+        if (!course) return '';
+        const safePk = String(programKey || '').replace(/'/g, "\\'");
+        const safeCk = String(course.key || course.id || '').replace(/'/g, "\\'");
+        setTimeout(() => { window.mbxLoadCourseExamsCard(programKey, course.key || course.id); }, 60);
+        return `
+            <div id="mbxCourseExamsCard_${course.key || course.id}" class="glass-element rounded-xl p-5">
+                <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
+                        <i class="ph ph-exam"></i> الامتحانات
+                        <span id="mbxCourseExamsCount_${course.key || course.id}" class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">0</span>
+                    </h3>
+                    ${(!document.body.classList.contains('guest-mode') && !document.body.classList.contains('trainee-mode') && typeof esCreateNewExam === 'function')
+                        ? `<button type="button" onclick="esCreateNewExam('${safePk}', '${safeCk}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors"><i class="ph ph-plus"></i> امتحان جديد</button>`
+                        : ''}
+                </div>
+                <div id="mbxCourseExamsBody_${course.key || course.id}" class="space-y-2">
+                    <p class="text-xs text-gray-400 text-center py-3">جاري تحميل الامتحانات المرتبطة...</p>
+                </div>
+            </div>`;
+    };
+
+    window.mbxLoadCourseExamsCard = async function (programKey, courseKey) {
+        const body = document.getElementById('mbxCourseExamsBody_' + courseKey);
+        const countEl = document.getElementById('mbxCourseExamsCount_' + courseKey);
+        if (!body) return;
+        const isTraineeOrGuest = document.body.classList.contains('trainee-mode') || document.body.classList.contains('guest-mode');
+        let list = [];
+        try {
+            if (typeof db !== 'undefined' && db) {
+                const snap = await db.collection('exams')
+                    .where('programKey', '==', programKey)
+                    .get();
+                snap.forEach(d => {
+                    const ex = d.data() || {};
+                    const matchCourse = !ex.courseKey || ex.courseKey === courseKey || (Array.isArray(ex.courseKeys) && ex.courseKeys.includes(courseKey));
+                    if (matchCourse) list.push({ id: d.id, ...ex });
+                });
+            }
+        } catch (err) {
+            console.warn('mbxLoadCourseExamsCard error:', err);
+        }
+        if (!list.length && typeof emsExamListCache === 'object' && emsExamListCache) {
+            const cKey = programKey + '__' + courseKey;
+            if (Array.isArray(emsExamListCache[cKey])) list = emsExamListCache[cKey];
+        }
+        if (countEl) countEl.textContent = list.length;
+        if (!list.length) {
+            body.innerHTML = `<p class="text-xs text-gray-400 text-center py-3">لا توجد امتحانات مسجلة لهذه الدورة/الدفعة بعد</p>`;
+            return;
+        }
+        const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        body.innerHTML = list.map(ex => {
+            const name = ex.title || ex.subject || ex.examTitle || 'امتحان بدون عنوان';
+            const dt = ex.examDate || ex.date || '—';
+            const st = ex.status === 'completed' || ex.completed ? 'منجز' : 'مسجَّل';
+            const stCls = st === 'منجز'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-primary/10 text-primary border-primary/20';
+            if (isTraineeOrGuest) {
+                return `
+                <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0 flex items-center gap-2">
+                        <i class="ph ph-lock-simple text-gray-400 shrink-0" title="محتوى الأسئلة غير متاح للطلاب"></i>
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-gray-800 truncate">${esc(name)}</p>
+                            <p class="text-[11px] text-gray-500 flex items-center gap-1"><i class="ph ph-calendar-blank"></i> ${esc(dt)}</p>
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${stCls}">${st}</span>
+                </div>`;
+            }
+            const safePk = String(programKey || '').replace(/'/g, "\\'");
+            const safeCk = String(courseKey || '').replace(/'/g, "\\'");
+            const safeId = String(ex.id || '').replace(/'/g, "\\'");
+            return `
+            <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:border-primary/50 transition-colors"
+                 onclick="if(typeof emsOpenExamDetail==='function'){emsOpenExamDetail('${safePk}','${safeCk}','${safeId}');}else if(typeof showRegisteredExamsView==='function'){showRegisteredExamsView();}">
+                <div class="min-w-0 flex items-center gap-2">
+                    <i class="ph ph-file-text text-primary shrink-0"></i>
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-gray-800 truncate">${esc(name)}</p>
+                        <p class="text-[11px] text-gray-500 flex items-center gap-1"><i class="ph ph-calendar-blank"></i> ${esc(dt)}</p>
+                    </div>
+                </div>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${stCls}">${st}</span>
+            </div>`;
+        }).join('');
     };
 })();
 </script>
