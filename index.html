@@ -18357,10 +18357,10 @@
 
             // صورة ملخص التقييم (للعرض عند الحفظ)
             const summaryRows = [
-                { label: 'المذاكرات', count: quizCount,  sum: quizSum,  icon: 'ph-pencil-line',    color: 'blue'   },
-                { label: 'التقييم العملي', count: practCount, sum: practSum, icon: 'ph-flask',        color: 'purple' },
-                { label: 'الفحوص',    count: examCount,  sum: examSum,  icon: 'ph-exam',           color: 'indigo' },
-                { label: 'المشاريع',  count: projCount,  sum: projSum,  icon: 'ph-projector-screen',color: 'teal'   },
+                { label: 'مذاكرة',     count: quizCount,  sum: quizSum,  icon: 'ph-pencil-line',      color: 'blue'   },
+                { label: 'فحص',        count: examCount,  sum: examSum,  icon: 'ph-exam',             color: 'indigo' },
+                { label: 'تقييم عملي', count: practCount, sum: practSum, icon: 'ph-flask',            color: 'purple' },
+                { label: 'مشروع',      count: projCount,  sum: projSum,  icon: 'ph-projector-screen', color: 'teal'   },
             ].filter(r => r.count > 0);
 
             // بناء حقول عدد + علامات لكل نوع
@@ -18379,7 +18379,7 @@
                 return `
                 <div class="glass-panel p-3 rounded-xl">
                     <div class="flex items-center justify-between mb-2">
-                        <label class="text-xs font-bold text-gray-700">${labelSingle}ات</label>
+                        <label class="text-xs font-bold text-gray-700">${labelSingle}</label>
                         <div class="flex items-center gap-1">
                             <button type="button" class="w-6 h-6 rounded-full border border-gray-300 flex items-center justify-center text-gray-500 hover:border-primary hover:text-primary text-xs font-bold transition"
                                 onclick="changeAssessmentCount('${programKey}','${course.key}','${typeKey}',-1)">−</button>
@@ -18424,8 +18424,8 @@
                 <!-- شبكة إعداد مكونات التقييم -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
                     ${quizBlock}
-                    ${practBlock}
                     ${examBlock}
+                    ${practBlock}
                     ${projBlock}
                 </div>
 
@@ -18465,12 +18465,12 @@
             if (total === 0) return '';
             const pct = v => Math.round((v / total) * 1000) / 10;
             const segments = [
-                { label: 'مذاكرات', val: quizSum,  color: 'bg-blue-400'   },
-                { label: 'عملي',    val: practSum, color: 'bg-purple-400' },
-                { label: 'فحوص',   val: examSum,  color: 'bg-indigo-400' },
-                { label: 'مشاريع', val: projSum,  color: 'bg-teal-400'   },
-                { label: 'حضور',   val: parseFloat(attTotal||0),  color: 'bg-green-400'  },
-                { label: 'مشاركة', val: parseFloat(partTotal||0), color: 'bg-yellow-400' },
+                { label: 'مذاكرة',     val: quizSum,  color: 'bg-blue-400'   },
+                { label: 'فحص',        val: examSum,  color: 'bg-indigo-400' },
+                { label: 'تقييم عملي', val: practSum, color: 'bg-purple-400' },
+                { label: 'مشروع',      val: projSum,  color: 'bg-teal-400'   },
+                { label: 'حضور',       val: parseFloat(attTotal||0),  color: 'bg-green-400'  },
+                { label: 'مشاركة',     val: parseFloat(partTotal||0), color: 'bg-yellow-400' },
             ].filter(s => s.val > 0);
 
             const bars = segments.map(s => `<div class="${s.color} h-full transition-all" style="width:${pct(s.val)}%" title="${s.label}: ${s.val}"></div>`).join('');
@@ -32888,12 +32888,14 @@ ${rowsHtml ? `<h3 class="section"><i>✎</i> تفصيل الدرجات حسب ا
 
     // أنواع الامتحانات
     const EXAM_TYPES = [
-        { key: 'quiz',    ar: 'مذاكرة',      icon: 'ph-book-open-text',   color: 'blue'   },
-        { key: 'exam',    ar: 'فحص',          icon: 'ph-exam',             color: 'indigo' },
-        { key: 'eval',    ar: 'تقييم',        icon: 'ph-star',             color: 'amber'  },
-        { key: 'midterm', ar: 'نصف مرحلة',   icon: 'ph-divide',           color: 'orange' },
-        { key: 'final',   ar: 'نهائي',        icon: 'ph-trophy',           color: 'red'    },
-        { key: 'other',   ar: 'غير ذلك',      icon: 'ph-dots-three-circle', color: 'gray' },
+        { key: 'quiz',    ar: 'مذاكرة',      icon: 'ph-book-open-text',    color: 'blue'   },
+        { key: 'exam',    ar: 'فحص',          icon: 'ph-exam',              color: 'indigo' },
+        { key: 'pract',   ar: 'تقييم عملي',  icon: 'ph-flask',             color: 'purple' },
+        { key: 'proj',    ar: 'مشروع',        icon: 'ph-projector-screen',  color: 'teal'   },
+        { key: 'eval',    ar: 'تقييم',        icon: 'ph-star',              color: 'amber'  },
+        { key: 'midterm', ar: 'نصف مرحلة',   icon: 'ph-divide',            color: 'orange' },
+        { key: 'final',   ar: 'نهائي',        icon: 'ph-trophy',            color: 'red'    },
+        { key: 'other',   ar: 'غير ذلك',      icon: 'ph-dots-three-circle', color: 'gray'   },
     ];
 
     // التسمية المعروضة لنوع الامتحان: الاسم المخصَّص الذي أدخله المستخدم
@@ -35476,6 +35478,201 @@ ${JSON.stringify(payload, null, 0)}
         const show = sel.value === 'other';
         other.classList.toggle('hidden', !show);
         if (show) other.focus();
+        if (typeof emsOnAssessmentTypeSelect === 'function') emsOnAssessmentTypeSelect();
+    }
+
+    const EMS_ASSESS_TYPE_MAP = [
+        { type: 'quiz',  label: 'مذاكرة',     marksKey: 'quizzes',  countKey: 'quizCount'  },
+        { type: 'exam',  label: 'فحص',        marksKey: 'exams',    countKey: 'examCount'  },
+        { type: 'pract', label: 'تقييم عملي', marksKey: 'practs',   countKey: 'practCount' },
+        { type: 'proj',  label: 'مشروع',      marksKey: 'projects', countKey: 'projCount'  },
+    ];
+
+    function emsGetPrimarySelectedCourse() {
+        const pk = emsCurrentProgramKey || document.getElementById('emsCreatorProgramSelect')?.value || '';
+        if (!pk || !programsData[pk] || !Array.isArray(programsData[pk].courses)) return { pk: null, ck: null, course: null };
+        const checked = Array.from(document.querySelectorAll('#emsCourseCheckboxes input[type="checkbox"]:checked')).map(c => c.value);
+        const ck = checked[0] || null;
+        const course = ck ? (programsData[pk].courses.find(c => c && c.key === ck) || null) : null;
+        return { pk, ck, course };
+    }
+
+    function emsGetAssessmentOptionsForCourse(course) {
+        if (!course || !course.assessmentConfig) return [];
+        const cfg = course.assessmentConfig;
+        const groups = [];
+        EMS_ASSESS_TYPE_MAP.forEach(m => {
+            const arr = Array.isArray(cfg[m.marksKey]) ? cfg[m.marksKey] : [];
+            const items = [];
+            arr.forEach((v, idx) => {
+                const n = parseFloat(v);
+                if (!isNaN(n) && n > 0) {
+                    items.push({ type: m.type, index: idx, label: `${m.label} ${idx + 1}`, weight: n });
+                }
+            });
+            if (items.length > 0) {
+                groups.push({ type: m.type, label: m.label, items });
+            }
+        });
+        return groups;
+    }
+
+    function emsHasSavedAssessmentConfig(course) {
+        if (!course || !course.assessmentConfig) return false;
+        const cfg = course.assessmentConfig;
+        const groups = emsGetAssessmentOptionsForCourse(course);
+        return groups.length > 0 || (cfg.configured === true && (parseFloat(cfg.attTotal || 0) > 0 || parseFloat(cfg.partTotal || 0) > 0));
+    }
+
+    function emsGoToCourseAssessmentSetup(pk, ck) {
+        if (!pk || !ck) return;
+        if (typeof showCourseDetails !== 'function') return;
+        showCourseDetails(pk, ck);
+        setTimeout(() => {
+            const body = document.getElementById(`courseAssessmentBody-${ck}`);
+            const icon = document.getElementById(`courseAssessmentToggleIcon-${ck}`);
+            if (body && body.classList.contains('hidden')) {
+                body.classList.remove('hidden');
+                if (icon) icon.style.transform = 'rotate(180deg)';
+            }
+            const panel = document.getElementById(`assessmentSetupPanel-${ck}`);
+            if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 250);
+    }
+
+    function emsUpdateAllocatedMarkDisplay(weight, label) {
+        window._emsCurrentAllocatedMark = (weight !== null && weight !== undefined && !isNaN(weight) && Number(weight) > 0) ? Number(weight) : null;
+        const input = document.getElementById('emsExamAllocatedMark');
+        const wrap  = document.getElementById('emsExamAllocatedMarkWrap');
+        const badge = document.getElementById('emsAllocatedMarkBadge');
+        if (input) input.value = window._emsCurrentAllocatedMark !== null ? window._emsCurrentAllocatedMark : '';
+        if (wrap)  wrap.classList.toggle('hidden', window._emsCurrentAllocatedMark === null);
+        if (badge) {
+            if (window._emsCurrentAllocatedMark !== null) {
+                badge.textContent = `المخصصة${label ? ' (' + label + ')' : ''}: ${window._emsCurrentAllocatedMark}`;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+    }
+
+    function emsOnAssessmentItemSelect() {
+        const itemSel = document.getElementById('emsAssessmentItemSelect');
+        if (!itemSel || !itemSel.value) {
+            emsUpdateAllocatedMarkDisplay(null, '');
+            return;
+        }
+        const opt = itemSel.options[itemSel.selectedIndex];
+        const w = opt ? parseFloat(opt.getAttribute('data-weight')) : NaN;
+        const lbl = opt ? (opt.getAttribute('data-label') || '') : '';
+        if (!isNaN(w) && w > 0) {
+            window._emsEditingAssessmentSlot = {
+                type: document.getElementById('emsExamType')?.value || '',
+                index: parseInt(itemSel.value, 10) || 0,
+                label: lbl,
+                weight: w
+            };
+            emsUpdateAllocatedMarkDisplay(w, lbl);
+        } else {
+            emsUpdateAllocatedMarkDisplay(null, '');
+        }
+    }
+
+    function emsOnAssessmentTypeSelect() {
+        const itemWrap = document.getElementById('emsAssessmentItemWrap');
+        const itemSel  = document.getElementById('emsAssessmentItemSelect');
+        const typeSel  = document.getElementById('emsExamType');
+        if (!itemWrap || !itemSel || !typeSel) return;
+
+        const { course } = emsGetPrimarySelectedCourse();
+        const groups = emsGetAssessmentOptionsForCourse(course);
+        const matched = groups.find(g => g.type === typeSel.value);
+
+        if (!matched || !matched.items.length) {
+            itemWrap.classList.add('hidden');
+            itemSel.innerHTML = '';
+            emsUpdateAllocatedMarkDisplay(null, '');
+            return;
+        }
+
+        const prevSlot = window._emsEditingAssessmentSlot;
+        const preferredIdx = (prevSlot && prevSlot.type === matched.type) ? prevSlot.index : matched.items[0].index;
+
+        itemSel.innerHTML = matched.items.map(it =>
+            `<option value="${it.index}" data-weight="${it.weight}" data-label="${it.label.replace(/"/g, '&quot;')}" ${it.index === preferredIdx ? 'selected' : ''}>${it.label} (${it.weight} درجة)</option>`
+        ).join('');
+        itemWrap.classList.remove('hidden');
+        emsOnAssessmentItemSelect();
+    }
+
+    function emsSyncAssessmentUI() {
+        const warnBox = document.getElementById('emsAssessmentWarningBox');
+        const typeSel = document.getElementById('emsExamType');
+        const itemWrap = document.getElementById('emsAssessmentItemWrap');
+        const scopeMode = document.querySelector('input[name="emsScopeMode"]:checked')?.value || 'course';
+
+        if (scopeMode !== 'course') {
+            if (warnBox) { warnBox.classList.add('hidden'); warnBox.innerHTML = ''; }
+            if (itemWrap) itemWrap.classList.add('hidden');
+            emsUpdateAllocatedMarkDisplay(null, '');
+            if (typeSel) {
+                const cur = typeSel.value || 'quiz';
+                typeSel.innerHTML = EXAM_TYPES.map(t => `<option value="${t.key}" ${t.key === cur ? 'selected' : ''}>${t.ar}</option>`).join('');
+            }
+            return;
+        }
+
+        const { pk, ck, course } = emsGetPrimarySelectedCourse();
+        if (!pk || !ck || !course) {
+            if (warnBox) { warnBox.classList.add('hidden'); warnBox.innerHTML = ''; }
+            if (itemWrap) itemWrap.classList.add('hidden');
+            emsUpdateAllocatedMarkDisplay(null, '');
+            return;
+        }
+
+        const hasCfg = emsHasSavedAssessmentConfig(course);
+        if (!hasCfg) {
+            if (warnBox) {
+                const safePk = String(pk).replace(/'/g, "\'");
+                const safeCk = String(ck).replace(/'/g, "\'");
+                const cLabel = escapeHtml(course.code || course.title || ck);
+                warnBox.innerHTML = `
+                    <div class="rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+                        <div class="flex items-center gap-2 text-amber-800 text-xs sm:text-sm font-semibold">
+                            <i class="ph ph-warning-circle text-lg text-amber-600 shrink-0"></i>
+                            <span>لا يوجد جدول تقييم محفوظ لـ (${cLabel}) بعد.</span>
+                        </div>
+                        <button type="button" onclick="emsGoToCourseAssessmentSetup('${safePk}','${safeCk}')"
+                            class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 transition shrink-0">
+                            <i class="ph ph-chart-bar"></i> إنشاء جدول تقييم
+                        </button>
+                    </div>`;
+                warnBox.classList.remove('hidden');
+            }
+            if (itemWrap) itemWrap.classList.add('hidden');
+            emsUpdateAllocatedMarkDisplay(null, '');
+            if (typeSel) {
+                const cur = typeSel.value || 'quiz';
+                typeSel.innerHTML = EXAM_TYPES.map(t => `<option value="${t.key}" ${t.key === cur ? 'selected' : ''}>${t.ar}</option>`).join('');
+            }
+            return;
+        }
+
+        if (warnBox) { warnBox.classList.add('hidden'); warnBox.innerHTML = ''; }
+
+        const groups = emsGetAssessmentOptionsForCourse(course);
+        if (typeSel) {
+            const curVal = (window._emsEditingAssessmentSlot?.type && groups.some(g => g.type === window._emsEditingAssessmentSlot.type))
+                ? window._emsEditingAssessmentSlot.type
+                : (groups.some(g => g.type === typeSel.value) ? typeSel.value : (groups[0]?.type || 'other'));
+            const opts = groups.map(g => `<option value="${g.type}" ${g.type === curVal ? 'selected' : ''}>${g.label}</option>`);
+            opts.push(`<option value="other" ${curVal === 'other' ? 'selected' : ''}>غير ذلك</option>`);
+            typeSel.innerHTML = opts.join('');
+            const otherInp = document.getElementById('emsExamTypeOther');
+            if (otherInp) otherInp.classList.toggle('hidden', typeSel.value !== 'other');
+        }
+        emsOnAssessmentTypeSelect();
     }
 
     // القيمة النهائية للحقل: نص الاختيار المحدد من القائمة، أو ما أُدخل
@@ -35500,6 +35697,8 @@ ${JSON.stringify(payload, null, 0)}
         emsEditingExamAccessPassword = existingExam?.accessPassword || null;
         emsQuestions         = existingExam?.questions ? JSON.parse(JSON.stringify(existingExam.questions)) : [];
         emsCurrentProgramKey = pk || null;
+        window._emsEditingAssessmentSlot = existingExam?.assessmentSlot ? { ...existingExam.assessmentSlot } : null;
+        window._emsCurrentAllocatedMark  = (existingExam?.assessmentWeight !== undefined && existingExam?.assessmentWeight !== null) ? Number(existingExam.assessmentWeight) : null;
 
         // وضع تحديد المستهدفين: "course" (دورة) أو "trainee" (متدربون مضافون
         // مباشرة دون دورة) — يُستنتج من بيانات الامتحان الحالي عند التعديل
@@ -35568,6 +35767,10 @@ ${JSON.stringify(payload, null, 0)}
                 ${emsRenderCourseScopeSectionHTML(pk, allCourses, selectedCourses, emsExamScope, emsAssignedNamesSet, emsScopeMode, emsFreeTraineesList)}
               </div>
 
+              <!-- تنبيه عدم وجود جدول تقييم محفوظ للدورة/الدفعة -->
+              <div id="emsAssessmentWarningBox" class="hidden"></div>
+              ${(() => { setTimeout(() => { if (typeof emsSyncAssessmentUI === 'function') emsSyncAssessmentUI(); }, 30); return ''; })()}
+
               <!-- نوع الامتحان + المدة -->
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
@@ -35578,6 +35781,17 @@ ${JSON.stringify(payload, null, 0)}
                   <input id="emsExamTypeOther" type="text" value="${existingExam?.examTypeOther||''}"
                       placeholder="أدخل نوع الامتحان يدوياً"
                       class="w-full glass-panel rounded-lg px-3 py-2 text-sm mt-2 focus:outline-none focus:border-primary ${(existingExam?.examType==='other')?'':'hidden'}">
+                  <div id="emsAssessmentItemWrap" class="hidden mt-2">
+                    <label class="text-[11px] text-gray-500 mb-1 block">بند جدول التقييم</label>
+                    <select id="emsAssessmentItemSelect" onchange="emsOnAssessmentItemSelect()"
+                      class="w-full glass-panel rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-primary"></select>
+                  </div>
+                  <div id="emsExamAllocatedMarkWrap" class="hidden mt-2">
+                    <label class="text-[11px] text-primary font-semibold mb-1 block">العلامة المخصصة (من جدول التقييم)</label>
+                    <input id="emsExamAllocatedMark" type="number" step="0.5" readonly
+                      value="${existingExam?.assessmentWeight ?? ''}"
+                      class="w-full glass-panel rounded-lg px-3 py-1.5 text-sm font-bold text-primary bg-primary/5 border border-primary/30 text-center focus:outline-none">
+                  </div>
                 </div>
                 <div>
                   <label class="text-xs text-gray-500 mb-1 block">مدة الامتحان (دقيقة)</label>
@@ -35699,7 +35913,8 @@ ${JSON.stringify(payload, null, 0)}
                 <i class="ph ph-question"></i> الأسئلة
                 <span id="emsQCount" class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${emsQuestions.length}</span>
               </h3>
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="emsAllocatedMarkBadge" class="hidden text-xs bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 rounded-full font-bold"></span>
                 <span class="text-xs text-gray-400 ml-2">العلامة الكلية: <span id="emsTotalMark" class="font-bold text-primary">${emsQuestions.reduce((s,q)=>s+(+q.mark||0),0)}</span></span>
               </div>
             </div>
@@ -36277,7 +36492,7 @@ ${JSON.stringify(payload, null, 0)}
                   <div class="flex flex-wrap gap-2" id="emsCourseCheckboxes">
                     ${allCourses.map(c => `
                       <label class="glass-panel flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm hover:border-primary/40 transition-colors">
-                        <input type="checkbox" value="${c.key}" class="accent-primary" onchange="emsRefreshStudentsPicker()"
+                        <input type="checkbox" value="${c.key}" class="accent-primary" onchange="emsRefreshStudentsPicker(); if(typeof emsSyncAssessmentUI==='function') emsSyncAssessmentUI();"
                           ${selectedCourses.includes(c.key)?'checked':''}>
                         <span>${c.code || c.key}</span>
                       </label>`).join('')}
@@ -36336,6 +36551,7 @@ ${JSON.stringify(payload, null, 0)}
         const traineeWrap = document.getElementById('emsTraineeModeWrap');
         if (courseWrap)  courseWrap.classList.toggle('hidden', mode === 'trainee');
         if (traineeWrap) traineeWrap.classList.toggle('hidden', mode !== 'trainee');
+        if (typeof emsSyncAssessmentUI === 'function') emsSyncAssessmentUI();
     }
 
     // ─── بناء "chips" المتدربين المضافين مباشرة للامتحان (وضع "إضافة متدرب") ───
@@ -36558,6 +36774,7 @@ ${JSON.stringify(payload, null, 0)}
         const allCourses = emsAllowedCoursesForProgram(pk);
         const selectedCourses = allCourses.length === 1 ? [allCourses[0].key] : [];
         wrap.innerHTML = emsRenderCourseScopeSectionHTML(pk, allCourses, selectedCourses, 'course', previouslyCheckedFree, currentScopeMode, emsFreeTraineesList);
+        if (typeof emsSyncAssessmentUI === 'function') emsSyncAssessmentUI();
     }
 
     // إظهار/إخفاء قائمة اختيار الطلاب حسب نطاق الامتحان المختار
@@ -36756,6 +36973,8 @@ ${JSON.stringify(payload, null, 0)}
             mainTrainer:   ((document.getElementById('emsExamInstructorName')?.value || '').trim()) || course?.mainTrainer || '',
             examType,
             examTypeOther,
+            assessmentSlot: (scopeMode === 'course' && window._emsEditingAssessmentSlot) ? window._emsEditingAssessmentSlot : null,
+            assessmentWeight: (scopeMode === 'course' && window._emsCurrentAllocatedMark !== null && !isNaN(window._emsCurrentAllocatedMark)) ? Number(window._emsCurrentAllocatedMark) : null,
             duration,
             examDate:  examDate || '',
             examTime:  examTime || '',
@@ -50388,14 +50607,22 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
 (function () {
     'use strict';
 
-    window.mbxGetExamAssessmentWeight = function (programKey, courseKey) {
+    window.mbxGetExamAssessmentWeight = function (programKey, courseKey, exam) {
+        if (exam && exam.assessmentWeight !== undefined && exam.assessmentWeight !== null) {
+            const directW = parseFloat(exam.assessmentWeight);
+            if (!isNaN(directW) && directW > 0) return directW;
+        }
         const prog = (typeof programsData !== 'undefined') ? programsData[programKey] : null;
         const course = prog && Array.isArray(prog.courses)
             ? prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey))
             : null;
-        const w = (course && course.assessmentConfig && Array.isArray(course.assessmentConfig.exams))
-            ? parseFloat(course.assessmentConfig.exams[0])
-            : NaN;
+        const cfg = course && course.assessmentConfig;
+        if (!cfg) return null;
+        const typeKey = (exam && exam.assessmentSlot && exam.assessmentSlot.type) || (exam && exam.examType) || 'exam';
+        const idx = (exam && exam.assessmentSlot && typeof exam.assessmentSlot.index === 'number') ? exam.assessmentSlot.index : 0;
+        const mKey = typeKey === 'quiz' ? 'quizzes' : typeKey === 'pract' ? 'practs' : typeKey === 'proj' ? 'projects' : 'exams';
+        const arr = Array.isArray(cfg[mKey]) ? cfg[mKey] : [];
+        const w = parseFloat(arr[idx] !== undefined ? arr[idx] : arr[0]);
         return (!isNaN(w) && w > 0) ? w : null;
     };
 
