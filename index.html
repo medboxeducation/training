@@ -1855,12 +1855,9 @@
             <div id="sidebarPaperCorrectionBrowseList" class="hidden flex-1 flex flex-col overflow-hidden p-3">
                 <div class="px-1 pb-2 shrink-0 flex items-center justify-between gap-2">
                     <span class="text-[10px] text-gray-400 font-semibold">الامتحانات الورقية المحفوظة</span>
-                    <button id="pcMigrateOldBtn" onclick="pcMigrateOldDriveCorrections()" title="ترحيل تصحيحات قديمة محفوظة على Google Drive (correction.json) إلى قاعدة البيانات"
-                        class="text-[10px] text-gray-400 hover:text-primary flex items-center gap-1 shrink-0">
-                        <i class="ph ph-arrows-clockwise text-xs"></i> ترحيل القديم
-                    </button>
+                    
                 </div>
-                <div id="pcMigrateOldStatus" class="hidden px-1 pb-2 shrink-0 text-[10px] text-gray-500"></div>
+                
                 <div id="sidebarPaperCorrectionBrowseTree" class="flex-1 overflow-y-auto space-y-1">
                     <!-- سيتم ملء المحتوى بواسطة pcRenderBrowseTree() -->
                 </div>
@@ -3886,16 +3883,6 @@
                         <p class="text-sm text-gray-500">تصفح كل الامتحانات المسجَّلة مجمّعة حسب البرنامج والدورة</p>
                     </div>
 
-                    <!-- بطاقة: الجلسات المنجزة -->
-                    <div class="glass-element rounded-2xl p-6 cursor-pointer hover:border-primary/50 hover:-translate-y-1 transition-all" onclick="csOpenCompletedSessions()">
-                        <div class="w-16 h-16 rounded-2xl glass-icon-tile flex items-center justify-center text-emerald-600 text-3xl mb-4">
-                            <i class="ph ph-check-circle"></i>
-                        </div>
-                        <h3 class="font-bold text-lg text-gray-800 mb-1">الامتحانات المنجزة</h3>
-                        <p class="text-xs font-mono text-primary/70 mb-3" dir="ltr">Completed Sessions</p>
-                        <p class="text-sm text-gray-500">تصفح جلسات المتدربين المنجزة لكل امتحان مجمّعة حسب الدورة والمقرر</p>
-                    </div>
-
                     <!-- بطاقة: بنك الأسئلة -->
                     <div class="glass-element rounded-2xl p-6 cursor-pointer hover:border-primary/50 hover:-translate-y-1 transition-all" onclick="esOpenQuestionBank()">
                         <div class="w-16 h-16 rounded-2xl glass-icon-tile flex items-center justify-center text-purple-600 text-3xl mb-4">
@@ -5465,6 +5452,16 @@
                                 </label>
                             </div>
                         </div>
+                                <!-- مجموعة صلاحيات: نظام الحسابات -->
+                                <div class="glass-panel rounded-xl p-3 border border-primary/15 mt-2">
+                                    <p class="text-xs font-bold text-primary mb-2 flex items-center gap-1.5"><i class="ph ph-wallet"></i> نظام الحسابات</p>
+                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="perm_viewAccounts" class="accent-primary rounded"> <span>عرض</span></label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="perm_addAccounts" class="accent-primary rounded"> <span>إضافة</span></label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="perm_editAccounts" class="accent-primary rounded"> <span>تعديل</span></label>
+                                        <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="perm_deleteAccounts" class="accent-primary rounded"> <span>حذف</span></label>
+                                    </div>
+                                </div>
 
                     </div><!-- end space-y-3 -->
                 </div><!-- end صلاحيات -->
@@ -18021,7 +18018,13 @@
             const course = prog && (prog.courses || []).find(c => c.key === courseKey);
             if (!course) return false;
             const role = currentUser.role;
-            if (role === 'admin') return true;
+            if (role === 'admin') {
+                if (currentUser.isRestrictedSubUser) {
+                    const p = currentUser.permissions || {};
+                    return !!(p.viewCourse || p.addCourse || p.editCourse || p.deleteCourse || p.viewProgram || p.addProgram || p.editProgram || p.deleteProgram);
+                }
+                return true;
+            }
             if (role === 'trainer') {
                 const names = [currentUser.name, currentUser.displayName, currentUser.nameAr].filter(n => n && String(n).trim());
                 const trainers = [course.mainTrainer, course.assistTrainer1, course.assistTrainer2].filter(Boolean);
@@ -18209,6 +18212,60 @@
             const btn = document.getElementById('trSortBtn-' + courseKey);
             if (btn) btn.innerHTML = `<i class="ph ph-sort-ascending"></i> ${dir === 'asc' ? 'أ-ي' : 'ي-أ'}`;
         };
+        function _mbxNormAr(s) {
+            return String(s || '').trim()
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ة/g, 'ه')
+                .replace(/ى/g, 'ي')
+                .replace(/[\u064B-\u0652]/g, '');
+        }
+        window.mbxApplyGradesSort = function (tableSelector, val) {
+            if (!val) return;
+            const tbl = document.querySelector(tableSelector);
+            if (!tbl) return;
+            const tbody = tbl.querySelector('tbody');
+            if (!tbody) return;
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const getName = tr => {
+                const nameCell = tr.querySelector('td.sticky') || tr.querySelector('td:nth-child(2)') || tr.querySelector('td:nth-child(1)');
+                return _mbxNormAr(nameCell ? nameCell.textContent : '');
+            };
+            const getScore = tr => {
+                const sp = tr.querySelector('[id^="gt-total-"]') || tr.querySelector('td:last-child');
+                const n = parseFloat(String(sp ? sp.textContent : '').replace(/[^0-9.\-]/g, ''));
+                return isNaN(n) ? -Infinity : n;
+            };
+            rows.sort((a, b) => {
+                if (val === 'name-asc')  return getName(a).localeCompare(getName(b), 'ar');
+                if (val === 'name-desc') return getName(b).localeCompare(getName(a), 'ar');
+                if (val === 'score-desc') return getScore(b) - getScore(a);
+                if (val === 'score-asc')  return getScore(a) - getScore(b);
+                return 0;
+            });
+            rows.forEach((r, i) => {
+                tbody.appendChild(r);
+                const idxCell = r.querySelector('td:first-child');
+                if (idxCell && /^\d+$/.test((idxCell.textContent || '').trim())) {
+                    idxCell.textContent = String(i + 1);
+                }
+            });
+        };
+        window.mbxApplyTraineesSort = function (courseKey, val) {
+            if (!val) return;
+            const body = document.getElementById('courseTraineesBody-' + courseKey);
+            if (!body) return;
+            const list = body.querySelector('.space-y-2');
+            if (!list) return;
+            const items = Array.from(list.children);
+            const getName = el => {
+                const nameNode = el.querySelector('.font-semibold, .font-bold, p.text-sm') || el;
+                return _mbxNormAr(nameNode.textContent || '');
+            };
+            items.sort((a, b) => val === 'name-desc'
+                ? getName(b).localeCompare(getName(a), 'ar')
+                : getName(a).localeCompare(getName(b), 'ar'));
+            items.forEach(el => list.appendChild(el));
+        };
         window.mbxSortGradesTable = function (tableSelector, mode, stateKey, btnId) {
             const tbl = document.querySelector(tableSelector);
             if (!tbl) return;
@@ -18306,6 +18363,12 @@
             if (!body || !icon) return;
             const nowHidden = body.classList.toggle('hidden');
             icon.style.transform = nowHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+            const card = body.closest('.glass-element');
+            if (card) {
+                card.querySelectorAll('.card-open-only').forEach(el => {
+                    el.classList.toggle('hidden', nowHidden);
+                });
+            }
         }
 
         // ======== بناء جدول الحضور والمشاركة — الخلية الموحّدة ========
@@ -19618,21 +19681,21 @@
                         <span class=\"text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold\">${trainees.length} متدرب</span>
                     </h3>
                     <div class=\"flex items-center gap-1.5 flex-wrap\">
-                        <button type=\"button\" id=\"gtSortName-${course.key}\" onclick=\"mbxSortGradesTable('#gradesTablePanel-${course.key} table','name','gt_${course.key}','gtSortName-${course.key}')\"
-                            class=\"text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\" title=\"ترتيب أبجدي\">
-                            <i class=\"ph ph-sort-ascending\"></i> أ-ي
-                        </button>
-                        <button type=\"button\" id=\"gtSortScore-${course.key}\" onclick=\"mbxSortGradesTable('#gradesTablePanel-${course.key} table','score','gt_${course.key}','gtSortScore-${course.key}')\"
-                            class=\"text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\" title=\"ترتيب حسب المجموع\">
-                            <i class=\"ph ph-arrows-down-up\"></i> الأعلى
-                        </button>
+                        <select onchange=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table',this.value)\"
+                            class=\"card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary\">
+                            <option value=\"\">ترتيب حسب...</option>
+                            <option value=\"name-asc\">أبجدي: أ ← ي</option>
+                            <option value=\"name-desc\">أبجدي: ي ← أ</option>
+                            <option value=\"score-desc\">المجموع: الأعلى ← الأقل</option>
+                            <option value=\"score-asc\">المجموع: الأقل ← الأعلى</option>
+                        </select>
                         ${canEdit ? `<button type=\"button\"
-                            class=\"text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition\"
+                            class=\"card-open-only hidden text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition\"
                             onclick=\"saveAllGrades('${programKey}','${course.key}')\">
                             <i class=\"ph ph-floppy-disk\"></i> حفظ الكل
                         </button>` : ''}
                         <button type=\"button\"
-                            class=\"staff-only text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\"
+                            class=\"card-open-only hidden staff-only text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\"
                             onclick=\"printGradesTable('${programKey}','${course.key}')\">
                             <i class=\"ph ph-printer\"></i> طباعة
                         </button>
@@ -20011,11 +20074,13 @@
                                     <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${course.traineesCount}</span>
                                 </h3>
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <button type="button" id="trSortBtn-${course.key}" onclick="mbxSortTraineesDOM('${course.key}')"
-                                        class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition-colors" title="ترتيب الطلاب أبجدياً">
-                                        <i class="ph ph-sort-ascending"></i> أ-ي
-                                    </button>
-                                    ${hasPermission('addTrainee') && !document.body.classList.contains('trainer-mode') ? `<button class="text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors" onclick="addTrainee('${programKey}', '${course.key}')">
+                                    <select onchange="mbxApplyTraineesSort('${course.key}',this.value)"
+                                        class="card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary">
+                                        <option value="">ترتيب حسب...</option>
+                                        <option value="name-asc">أبجدي: أ ← ي</option>
+                                        <option value="name-desc">أبجدي: ي ← أ</option>
+                                    </select>
+                                    ${hasPermission('addTrainee') && !document.body.classList.contains('trainer-mode') ? `<button class="card-open-only hidden text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors" onclick="addTrainee('${programKey}', '${course.key}')">
                                     <i class="ph ph-user-plus"></i> ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'إضافة طالب' : 'إضافة متدرب'}
                                     </button>` : ''}
                                     <button id="courseTraineesToggleBtn-${course.key}" onclick="toggleCourseSection('courseTraineesBody-${course.key}','courseTraineesToggleIcon-${course.key}')"
@@ -28507,6 +28572,33 @@
         // ---- بعد تعديل إجابة في العرض الثلاثي: أعد حساب علامة الطالب المفتوح (إن كان مصحَّحاً
         // سابقاً) كي لا تُحفَظ علامات قديمة، ثم احفظ تلقائياً ----
         let _pcAnswerEditTimer = null;
+        function _pcHighlightQuestionFeedback(qIndex, btnEl) {
+            try {
+                const exam = (typeof _paperCorrectionBatch !== 'undefined' && _paperCorrectionBatch.exam) ? _paperCorrectionBatch.exam : null;
+                const q = exam && Array.isArray(exam.questions) ? exam.questions[qIndex] : null;
+                const card = btnEl ? (btnEl.closest('.glass-panel, .rounded-xl, .rounded-lg') || btnEl.parentElement) : null;
+                if (!q || !card) return;
+                const ans = _paperCorrection.answers[qIndex];
+                if (ans === undefined || ans === null || (Array.isArray(ans) && !ans.length)) {
+                    card.classList.remove('border-emerald-500', 'border-red-500', 'ring-2', 'ring-emerald-200', 'ring-red-200');
+                    return;
+                }
+                let ok = false;
+                if (q.type === 'tf' || q.type === 'true_false') {
+                    ok = String(ans) === String(q.correctAnswer ?? q.correct);
+                } else if (q.type === 'mcq' || q.type === 'single') {
+                    ok = Number(ans) === Number(q.correctIndex ?? q.correctAnswer ?? q.correct);
+                } else if (Array.isArray(q.correctIndices || q.correctAnswers)) {
+                    const exp = (q.correctIndices || q.correctAnswers).map(Number).sort().join(',');
+                    const got = (Array.isArray(ans) ? ans : [ans]).map(Number).sort().join(',');
+                    ok = exp === got;
+                } else {
+                    return;
+                }
+                card.classList.remove('border-emerald-500', 'border-red-500', 'ring-2', 'ring-emerald-200', 'ring-red-200');
+                card.classList.add(ok ? 'border-emerald-500' : 'border-red-500', 'ring-2', ok ? 'ring-emerald-200' : 'ring-red-200');
+            } catch (_) {}
+        }
         function pcOnAnswerEdited() {
             clearTimeout(_pcAnswerEditTimer);
             _pcAnswerEditTimer = setTimeout(() => {
@@ -31270,6 +31362,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
         // ---- دوال ضبط قيمة إجابة كل نوع سؤال في الحالة المؤقتة ----
         function setPaperCorrectionTFAnswer(qIndex, val, btnEl) {
             _paperCorrection.answers[qIndex] = val;
+            _pcHighlightQuestionFeedback(qIndex, btnEl);
             pcOnAnswerEdited();
             btnEl.parentElement.querySelectorAll('.paper-tf-btn').forEach(b => {
                 const active = b.dataset.val === val;
@@ -31282,6 +31375,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
         function setPaperCorrectionMCQAnswer(qIndex, optIndex, btnEl) {
             _paperCorrection.answers[qIndex] = optIndex;
+            _pcHighlightQuestionFeedback(qIndex, btnEl);
             pcOnAnswerEdited();
             btnEl.parentElement.querySelectorAll('.paper-mcq-btn').forEach(b => {
                 const active = parseInt(b.dataset.val) === optIndex;
@@ -31297,6 +31391,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
             const idx = current.indexOf(optIndex);
             if (idx >= 0) current.splice(idx, 1); else current.push(optIndex);
             _paperCorrection.answers[qIndex] = current;
+            _pcHighlightQuestionFeedback(qIndex, btnEl);
             pcOnAnswerEdited();
             const active = current.includes(optIndex);
             btnEl.classList.toggle('bg-primary/10', active);
@@ -36158,6 +36253,31 @@ ${JSON.stringify(payload, null, 0)}
         return sel.value || '';
     }
 
+    window.emsOnExamModeChange = function (mode) {
+        const w = document.getElementById('emsOnlineSettingsWrap');
+        if (w) w.classList.toggle('hidden', mode === 'paper');
+    };
+    window.mbxOpenPaperCorrectionForExam = function (pk, ck, examId) {
+        if (typeof openPaperCorrectionView === 'function') {
+            openPaperCorrectionView();
+        } else if (typeof esOpenPaperCorrection === 'function') {
+            esOpenPaperCorrection();
+        }
+        setTimeout(() => {
+            if (typeof _paperCorrectionBatch !== 'undefined') {
+                _paperCorrectionBatch.programKey = pk;
+                _paperCorrectionBatch.courseKey = ck;
+                _paperCorrectionBatch.examId = examId;
+                const ex = (typeof getCachedExamById === 'function') ? getCachedExamById(pk, ck, examId) : null;
+                if (ex) _paperCorrectionBatch.exam = ex;
+                if (typeof pcSelectExamFromExternal === 'function') {
+                    pcSelectExamFromExternal(pk, ck, examId);
+                } else if (typeof renderPaperCorrectionBatchPanel === 'function') {
+                    renderPaperCorrectionBatchPanel();
+                }
+            }
+        }, 180);
+    };
     function emsShowDesigner(pk, ck, existingExam) {
         const needed = existingExam ? 'editExam' : 'addExam';
         if (!hasPermission(needed)) { permissionDenied(existingExam ? 'تعديل امتحان' : 'إضافة امتحان'); return; }
@@ -36369,6 +36489,31 @@ ${JSON.stringify(payload, null, 0)}
                 </div>
               </div>
 
+              <!-- طريقة الامتحان (ورقي / إلكتروني / كلاهما) -->
+              <div class="glass-panel rounded-xl p-3.5">
+                <label class="text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
+                  <i class="ph ph-sliders-horizontal text-primary"></i> طريقة الامتحان
+                </label>
+                <div class="grid grid-cols-3 gap-2">
+                  ${(() => {
+                    const _curMode = (existingExam && existingExam.examMode) ? existingExam.examMode : 'both';
+                    return [
+                      { v: 'paper',  lbl: 'ورقي فقط',        icon: 'ph-file-text' },
+                      { v: 'online', lbl: 'إلكتروني (أونلاين)', icon: 'ph-monitor' },
+                      { v: 'both',   lbl: 'ورقي وإلكتروني',   icon: 'ph-devices' }
+                    ].map(o => `
+                      <label class="cursor-pointer select-none">
+                        <input type="radio" name="emsExamMode" value="${o.v}" class="sr-only peer" ${_curMode === o.v ? 'checked' : ''} onchange="window.emsOnExamModeChange && window.emsOnExamModeChange(this.value)">
+                        <div class="px-2 py-2 rounded-xl border border-gray-200 bg-white/70 text-center text-[11px] font-bold text-gray-600 peer-checked:bg-primary peer-checked:text-white peer-checked:border-primary transition-all flex items-center justify-center gap-1">
+                          <i class="ph ${o.icon}"></i> <span>${o.lbl}</span>
+                        </div>
+                      </label>
+                    `).join('');
+                  })()}
+                </div>
+              </div>
+
+              <div id="emsOnlineSettingsWrap" class="space-y-3 ${(existingExam && existingExam.examMode === 'paper') ? 'hidden' : ''}">
               <!-- تفعيل/تعطيل كلمة السر لدخول الامتحان -->
               <div class="glass-panel rounded-xl p-3.5 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -36408,6 +36553,7 @@ ${JSON.stringify(payload, null, 0)}
                   </div>
                 </label>
               </div>
+              </div> <!-- /emsOnlineSettingsWrap -->
 
             </div>
           </div>
@@ -37496,8 +37642,9 @@ ${JSON.stringify(payload, null, 0)}
             semester,
             totalMark,
             questions: emsQuestions,
-            requirePassword,
-            requireCameraProctoring,
+            examMode: (document.querySelector('input[name="emsExamMode"]:checked')?.value || 'both'),
+            requirePassword: (document.querySelector('input[name="emsExamMode"]:checked')?.value === 'paper') ? false : requirePassword,
+            requireCameraProctoring: (document.querySelector('input[name="emsExamMode"]:checked')?.value === 'paper') ? false : requireCameraProctoring,
             accessPassword,
             createdBy: currentUser?.uid || '',
             updatedAt: new Date().toISOString(),
@@ -37712,6 +37859,11 @@ ${JSON.stringify(payload, null, 0)}
             <button id="qbImportExamBtn" onclick="qbImportExamQuestions('${pk}','${qbCk}','${exam.id || ''}')" title="إضافة لبنك الأسئلة"
               class="glass-icon-btn flex-1 sm:flex-none justify-center px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap text-indigo-600 flex items-center gap-1.5 hover:bg-indigo-50 hover:border-indigo-300 transition-colors">
               <i class="ph ph-stack text-sm"></i> <span class="sm:hidden">للبنك</span><span>إضافة لبنك الأسئلة</span>
+            </button>` : ''}
+            ${exam.examMode !== 'online' ? `
+            <button type="button" onclick="window.mbxOpenPaperCorrectionForExam('${pk}','${ck}','${exam.id || ''}')" title="التصحيح الورقي"
+              class="glass-icon-btn flex-1 sm:flex-none justify-center px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap text-emerald-700 flex items-center gap-1.5 hover:bg-emerald-50 hover:border-emerald-300 transition-colors">
+              <i class="ph ph-check-square-offset text-sm"></i> <span>التصحيح</span>
             </button>` : ''}
             <button type="button" onclick="event.preventDefault();event.stopPropagation();emsPrintExam('${examQRProgramKey}','${qbCk}','${exam.id || ''}')" title="طباعة"
               class="glass-icon-btn flex-1 sm:flex-none justify-center px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap text-gray-600 flex items-center gap-1.5 hover:bg-gray-100 transition-colors">
@@ -44126,7 +44278,7 @@ function addNotification({ type, action, title, body, icon, targetRole, targetTr
     // بياناته الذاتية) لا يظهر إشعاره له هو، لكنه يجب أن يصل للأدمن/المدرب
     const role = currentUser?.role || '';
     const shouldShowToActor = _shouldShowNotif(
-        { type, action, targetRole, targetTraineeIds, targetTrainerNames, targetUids, programKey, courseKey },
+        { type, action, targetRole, targetPerm, targetTraineeIds, targetTrainerNames, targetUids, programKey, courseKey },
         role, currentUser
     );
 
@@ -44218,7 +44370,14 @@ function _shouldShowNotif(data, userRole, cu) {
     if (!userRole) return false; // غير مسجل
     // طلبات التسجيل الجديدة: للمدير ولكل من يملك صلاحية إدارة الطلبات
     if (data && data.type === 'regrequest') return canManageRegistrationRequests();
-    const { type, targetTraineeIds, targetTrainerNames, targetUids, targetRole, programKey } = data || {};
+    const { type, targetTraineeIds, targetTrainerNames, targetUids, targetRole, targetPerm, programKey } = data || {};
+    if (Array.isArray(targetPerm) && targetPerm.length) {
+        if (userRole === 'admin' && !(cu && cu.isRestrictedSubUser)) return true;
+        const p = (cu && cu.permissions) || {};
+        return targetPerm.some(k => p[k] === true);
+    }
+    // إنشاء أو تعديل برنامج: يظهر للجميع
+    if (type === 'program') return true;
 
     // ── استهداف دقيق: مستخدم واحد بعينه أو مجموعة محدَّدة بالـ uid ──
     // (مثل إشعارات الرسائل/المكالمات الخاصة بمحادثة معيّنة)
@@ -44843,7 +45002,7 @@ function _notifOnTraineeSave(isEdit, name) {
         action: isEdit ? 'update' : 'add',
         title : isEdit ? '✏️ تحديث بيانات متدرب' : '👤 متدرب جديد',
         body  : name || (isEdit ? 'تم تحديث بيانات متدرب' : 'تم تسجيل متدرب جديد'),
-        ...(isEdit ? { targetRole: ['admin', 'trainer'] } : {})
+        targetPerm: isEdit ? ['editTrainee'] : ['addTrainee', 'editTrainee', 'deleteTrainee']
     });
 }
 
@@ -49422,10 +49581,10 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         ${filterLabel && !showAll ? `<span class="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold">${_esc(filterLabel)}</span>` : ''}
                     </h3>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        <button type="button" onclick="window.mbxToggleModuleAlphaSort('${programKey}', '${_esc(batchKey || '')}')" class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl font-semibold hover:border-primary hover:text-primary transition-colors flex items-center gap-1" title="ترتيب المقررات أبجدياً">
+                        <button type="button" onclick="window.mbxToggleModuleAlphaSort('${programKey}', '${_esc(batchKey || '')}')" class="card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl font-semibold hover:border-primary hover:text-primary transition-colors flex items-center gap-1" title="ترتيب المقررات أبجدياً">
                             <i class="ph ph-sort-ascending"></i> ${_modSortByAlpha ? (_modSortDir === 'asc' ? 'أ-ي' : 'ي-أ') : 'ترتيب'}
                         </button>
-                        ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
+                        ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="card-open-only hidden text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
                             <i class="ph ph-plus"></i> إضافة
                         </button>` : ''}
                         <button type="button" onclick="toggleCourseSection('progModsBody-${_esc(programKey)}-${_esc(batchKey || 'main')}','progModsIcon-${_esc(programKey)}-${_esc(batchKey || 'main')}')"
@@ -50021,14 +50180,14 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         <i class="ph ph-exam"></i> جدول الدرجات الشامل
                     </h3>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        <button type="button" id="mcSortName-${_esc(course.key)}" onclick="mbxSortGradesTable('#multiGradesBody-${_esc(course.key)} table','name','mc_${_esc(course.key)}','mcSortName-${_esc(course.key)}')"
-                            class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition" title="ترتيب أبجدي">
-                            <i class="ph ph-sort-ascending"></i> أ-ي
-                        </button>
-                        <button type="button" id="mcSortScore-${_esc(course.key)}" onclick="mbxSortGradesTable('#multiGradesBody-${_esc(course.key)} table','score','mc_${_esc(course.key)}','mcSortScore-${_esc(course.key)}')"
-                            class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition" title="ترتيب حسب المحصلة">
-                            <i class="ph ph-arrows-down-up"></i> الأعلى
-                        </button>
+                        <select onchange="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table',this.value)"
+                            class="card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary">
+                            <option value="">ترتيب حسب...</option>
+                            <option value="name-asc">أبجدي: أ ← ي</option>
+                            <option value="name-desc">أبجدي: ي ← أ</option>
+                            <option value="score-desc">المحصلة: الأعلى ← الأقل</option>
+                            <option value="score-asc">المحصلة: الأقل ← الأعلى</option>
+                        </select>
                         <button type="button" id="multiGradesToggleBtn-${_esc(course.key)}" onclick="toggleCourseSection('multiGradesBody-${_esc(course.key)}','multiGradesToggleIcon-${_esc(course.key)}')"
                             class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الدرجات الشامل">
                             <i id="multiGradesToggleIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
@@ -50571,13 +50730,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                     </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         ${canEdit ? `
-                        <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl glass-panel hover:border-primary/40 text-primary text-xs font-bold flex items-center gap-1 transition-colors">
+                        <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="card-open-only hidden px-3 py-1.5 rounded-xl glass-panel hover:border-primary/40 text-primary text-xs font-bold flex items-center gap-1 transition-colors">
                             <i class="ph ph-plus"></i> إضافة
                         </button>
-                        <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition-colors">
+                        <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="card-open-only hidden px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition-colors">
                             <i class="ph ph-floppy-disk"></i> حفظ
                         </button>
-                        <button type="button" onclick="window.mbxPrintWeeklySchedule('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-gray-700 text-xs font-bold flex items-center gap-1 border border-gray-200 transition-colors">
+                        <button type="button" onclick="window.mbxPrintWeeklySchedule('${escPk}','${escCk}')" class="card-open-only hidden px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-gray-700 text-xs font-bold flex items-center gap-1 border border-gray-200 transition-colors">
                             <i class="ph ph-printer"></i> طباعة
                         </button>` : ''}
                         <button type="button" id="weeklySchedToggleBtn-${escCk}" onclick="toggleCourseSection('weeklySchedBody-${escCk}','weeklySchedToggleIcon-${escCk}')"
@@ -51770,7 +51929,14 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                             <p class="text-[11px] text-gray-500 flex items-center gap-1"><i class="ph ph-calendar-blank"></i> ${esc(dt)}</p>
                         </div>
                     </div>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${stCls}">${st}</span>
+                    <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${stCls}">${st}</span>
+                        ${_canOpenExam ? `
+                        <button type="button" title="تعديل الامتحان" onclick="if(typeof emsRequestEditExam==='function')emsRequestEditExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-xs"></i></button>
+                        <button type="button" title="طباعة الامتحان" onclick="if(typeof emsPrintExam==='function')emsPrintExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-gray-700 flex items-center justify-center"><i class="ph ph-printer text-xs"></i></button>
+                        ${(typeof hasPermission === 'function' && hasPermission('deleteExam')) ? `<button type="button" title="حذف الامتحان" onclick="if(typeof emsConfirmDeleteExam==='function')emsConfirmDeleteExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-xs"></i></button>` : ''}
+                        ` : ''}
+                    </div>
                 </div>`;
             }
             const safePk = String(programKey || '').replace(/'/g, "\\'");
