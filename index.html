@@ -30134,6 +30134,34 @@ ${blocksHtml}
             return s;
         }
         window._resolveGeminiModel = _resolveGeminiModel;
+        async function _geminiFetchWithFallback(apiKey, preferredModel, fetchOpts) {
+            const first = _resolveGeminiModel(preferredModel);
+            const candidates = [first, 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
+                .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+            let lastResp = null;
+            for (let i = 0; i < candidates.length; i++) {
+                const model = candidates[i];
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const resp = await fetch(url, fetchOpts);
+                lastResp = resp;
+                if (resp.ok) return resp;
+                const retryable = resp.status === 429 || resp.status === 503 || resp.status === 404 || resp.status === 500;
+                if (!retryable) {
+                    try {
+                        const peek = await resp.clone().json();
+                        const msg = String(peek?.error?.message || '').toLowerCase();
+                        if (!/high demand|overload|unavailable|no longer available|not found|quota|rate/.test(msg)) return resp;
+                    } catch (_) {
+                        return resp;
+                    }
+                }
+                if (i < candidates.length - 1) {
+                    await new Promise(r => setTimeout(r, 450));
+                }
+            }
+            return lastResp;
+        }
+        window._geminiFetchWithFallback = _geminiFetchWithFallback;
         function updateGeminiConfigStatusBadge(isConfigured) {
             const badge = document.getElementById('geminiConfigStatusBadge');
             if (!badge) return;
@@ -30633,7 +30661,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
             let resp, data;
             try {
-                resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+                resp = await _geminiFetchWithFallback(cfg.apiKey, cfg.model, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -30814,7 +30842,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
                 let resp, data;
                 try {
-                    resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+                    resp = await _geminiFetchWithFallback(cfg.apiKey, cfg.model, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -33410,7 +33438,7 @@ ${JSON.stringify(payload, null, 0)}
 - إن كان سؤال لا يشترك بفكرته مع أي سؤال آخر في القائمة، ضعه وحده في مجموعة خاصة به (questionIds بعنصر واحد).
 - استخدم فقط قيم id كما وردت في القائمة، دون تعديلها.`;
 
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+            const resp = await _geminiFetchWithFallback(cfg.apiKey, cfg.model, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -33514,7 +33542,7 @@ ${JSON.stringify(payload, null, 0)}
 
 إن لم يتطابق أي سؤال مع الفكرة، أرجع { "matchedIds": [] }. استخدم فقط قيم id كما وردت في القائمة، دون تعديلها.`;
 
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+            const resp = await _geminiFetchWithFallback(cfg.apiKey, cfg.model, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
