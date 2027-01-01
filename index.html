@@ -19253,6 +19253,7 @@
 
         // بناء HTML جدول الدرجات الشامل - المرحلة 3
         function buildGradesTableHTML(programKey, course) {
+            const _gradesTableTitle = course.isModuleRecord ? 'جدول درجات المقرر' : 'جدول الدرجات الشامل';
             const cfg      = course.assessmentConfig || {};
             const trainees = course.traineesList || [];
             const sessions = getCourseSessionDates(course);
@@ -19293,7 +19294,7 @@
                 <div class=\"glass-element rounded-xl p-5\" id=\"gradesTablePanel-${course.key}\">
                     <div class=\"flex items-center justify-between mb-2\">
                         <h3 class=\"font-bold text-base text-primary flex items-center gap-2\">
-                            <i class=\"ph ph-table\"></i> جدول الدرجات الشامل
+                            <i class=\"ph ph-table\"></i> ${_gradesTableTitle}
                         </h3>
                         <button id=\"courseGradesToggleBtn-${course.key}\" onclick=\"toggleCourseSection('courseGradesBody-${course.key}','courseGradesToggleIcon-${course.key}')\"
                             class=\"w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors\" title=\"إظهار/إخفاء جدول الدرجات الشامل\">
@@ -19314,7 +19315,7 @@
                 <div class=\"glass-element rounded-xl p-5\" id=\"gradesTablePanel-${course.key}\">
                     <div class=\"flex items-center justify-between mb-2\">
                         <h3 class=\"font-bold text-base text-primary flex items-center gap-2\">
-                            <i class=\"ph ph-table\"></i> جدول الدرجات الشامل
+                            <i class=\"ph ph-table\"></i> ${_gradesTableTitle}
                         </h3>
                         <button id=\"courseGradesToggleBtn-${course.key}\" onclick=\"toggleCourseSection('courseGradesBody-${course.key}','courseGradesToggleIcon-${course.key}')\"
                             class=\"w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors\" title=\"إظهار/إخفاء جدول الدرجات الشامل\">
@@ -19490,7 +19491,7 @@
                 <!-- رأس الجدول -->
                 <div class=\"flex items-center justify-between mb-4 flex-wrap gap-2\">
                     <h3 class=\"font-bold text-base text-primary flex items-center gap-2\">
-                        <i class=\"ph ph-table\"></i> جدول الدرجات الشامل
+                        <i class=\"ph ph-table\"></i> ${_gradesTableTitle}
                         <span class=\"text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold\">${trainees.length} متدرب</span>
                     </h3>
                     <div class=\"flex items-center gap-2\">
@@ -49747,13 +49748,35 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
         function _finalGradeFor(mod, studentName) {
             const batchRecKey = 'mod-' + course.key + '-' + mod.id;
-            const rec = (prog.courses || []).find(c => c.key === batchRecKey);
-            if (rec && rec.grades && rec.grades[studentName] != null) {
+            const rec = (prog.courses || []).find(c => c && c.key === batchRecKey)
+                || (prog.courses || []).find(c => c && c.isModuleRecord && c.moduleId === mod.id && c.parentBatchKey === course.key);
+            if (!rec) return NaN;
+            // Direct legacy keyed-by-name fallback
+            if (rec.grades && rec.grades[studentName] != null) {
                 const gObj = rec.grades[studentName];
                 if (typeof gObj === 'number') return gObj;
                 if (typeof gObj === 'object' && gObj.total != null) return Number(gObj.total);
             }
-            return NaN;
+            // Standard indexed grades lookup (matches buildGradesTableHTML exactly)
+            const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+            const recList = (Array.isArray(rec.traineesList) && rec.traineesList.length)
+                ? rec.traineesList
+                : (Array.isArray(course.traineesList) ? course.traineesList : []);
+            const tIndex = recList.findIndex(n => norm(n) === norm(studentName));
+            if (tIndex === -1) return NaN;
+            const tGrades = (rec.grades && rec.grades[String(tIndex)]) || {};
+            const cfg = rec.assessmentConfig || {};
+            const hasManual = ['quizzes','practs','exams','projects'].some(k => Array.isArray(tGrades[k]) && tGrades[k].some(v => v !== '' && v != null && !isNaN(parseFloat(v))));
+            const attTotal = parseFloat(cfg.attTotal || 0);
+            const partTotal = parseFloat(cfg.partTotal || 0);
+            const sessions = (typeof getCourseSessionDates === 'function') ? getCourseSessionDates(rec) : [];
+            const tKey = String(tIndex);
+            const attScore = (attTotal > 0 && typeof calcAttendanceScore === 'function') ? (calcAttendanceScore(tKey, rec, sessions) ?? 0) : 0;
+            const partScore = (partTotal > 0 && typeof calcParticipationScore === 'function') ? (calcParticipationScore(tKey, rec, sessions) ?? 0) : 0;
+            if (!hasManual && !(attTotal > 0) && !(partTotal > 0)) return NaN;
+            const sumArr = arr => (Array.isArray(arr) ? arr : []).reduce((s, v) => s + (isNaN(parseFloat(v)) ? 0 : parseFloat(v)), 0);
+            const total = sumArr(tGrades.quizzes) + sumArr(tGrades.practs) + sumArr(tGrades.exams) + sumArr(tGrades.projects) + Number(attScore || 0) + Number(partScore || 0);
+            return Math.round(total * 100) / 100;
         }
 
         return `
@@ -51018,13 +51041,36 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         }
         const pk = _paperCorrectionBatch.programKey;
         const ck = _paperCorrectionBatch.courseKey;
+        const ex = _paperCorrectionBatch.exam || {};
         const prog = (typeof programsData !== 'undefined') ? programsData[pk] : null;
-        const course = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === ck || c.id === ck) : null;
-        if (!course) {
+        const parentCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === ck || c.id === ck) : null;
+        if (!parentCourse) {
             if (typeof showToast === 'function') showToast('⚠️ لم يتم العثور على الدورة/الدفعة المرتبطة', 'warning');
             return;
         }
-        const trainees = Array.isArray(course.traineesList) ? course.traineesList : [];
+        // In multi-course programs, target the module's own course record (mod-batchKey-modId)
+        let course = parentCourse;
+        if (window.isMultiCourseProgram && window.isMultiCourseProgram(prog) && !parentCourse.isModuleRecord) {
+            const exSub = String(ex.subjectName || ex.subject || ex.moduleName || '').trim();
+            const modObj = (ex.moduleId && Array.isArray(prog.modules))
+                ? prog.modules.find(m => m && m.id === ex.moduleId)
+                : (exSub && Array.isArray(prog.modules) ? prog.modules.find(m => m && String(m.name || '').trim() === exSub) : null);
+            if (modObj) {
+                const modKey = 'mod-' + parentCourse.key + '-' + modObj.id;
+                let modRec = prog.courses.find(c => c && c.key === modKey)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modObj.id && c.parentBatchKey === parentCourse.key)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modObj.id);
+                if (modRec) {
+                    if ((!Array.isArray(modRec.traineesList) || !modRec.traineesList.length) && Array.isArray(parentCourse.traineesList)) {
+                        modRec.traineesList = parentCourse.traineesList.slice();
+                    }
+                    course = modRec;
+                }
+            }
+        }
+        const trainees = Array.isArray(course.traineesList) && course.traineesList.length
+            ? course.traineesList
+            : (Array.isArray(parentCourse.traineesList) ? parentCourse.traineesList : []);
         if (!trainees.length) {
             if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب مسجلون في سجل هذه الدفعة', 'warning');
             return;
@@ -51034,7 +51080,15 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             if (typeof showToast === 'function') showToast('⚠️ لا توجد علامات مصحَّحة جاهزة للتصدير بعد', 'warning');
             return;
         }
+        // Map exam.assessmentSlot to the exact gradebook array key and column index
+        const _slot = ex.assessmentSlot || {};
+        const _rawType = String(_slot.type || ex.examType || 'exam').toLowerCase();
+        const _slotKey = _rawType.includes('quiz') ? 'quizzes'
+            : (_rawType.includes('pract') ? 'practs'
+            : (_rawType.includes('proj') ? 'projects' : 'exams'));
+        const _slotIdx = Number.isFinite(Number(_slot.index)) ? Number(_slot.index) : 0;
         if (!course.grades) course.grades = {};
+        if (!window._gradesData) window._gradesData = {};
         let exported = 0;
         const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
         graded.forEach(s => {
@@ -51042,14 +51096,17 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             if (idx === -1) return;
             const key = String(idx);
             if (!course.grades[key]) course.grades[key] = {};
-            if (!Array.isArray(course.grades[key].exams)) course.grades[key].exams = [];
+            if (!Array.isArray(course.grades[key][_slotKey])) course.grades[key][_slotKey] = [];
             const _rawEarned = paperCorrectionStudentFinalEarnedTotal(s);
             const _rawTotal = Number(s.grading.totalMark) || 0;
-            const _wCfg = (course.assessmentConfig && Array.isArray(course.assessmentConfig.exams)) ? parseFloat(course.assessmentConfig.exams[0]) : NaN;
+            const _wCfg = (course.assessmentConfig && Array.isArray(course.assessmentConfig[_slotKey]))
+                ? parseFloat(course.assessmentConfig[_slotKey][_slotIdx])
+                : (Number(ex.assessmentWeight) || NaN);
             const _weighted = (!isNaN(_wCfg) && _wCfg > 0 && _rawTotal > 0)
                 ? Math.round(((_rawEarned / _rawTotal) * _wCfg) * 100) / 100
                 : _rawEarned;
-            course.grades[key].exams[0] = _weighted;
+            course.grades[key][_slotKey][_slotIdx] = _weighted;
+            window._gradesData[`${course.key}_${idx}_${_slotKey}_${_slotIdx}`] = _weighted;
             exported++;
         });
         if (!exported) {
