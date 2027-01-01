@@ -14761,11 +14761,13 @@
                 const targetCk = (course && course.isModuleRecord && course.parentBatchKey) ? course.parentBatchKey : (ck || null);
                 const targetCourse = targetCk ? (prog.courses || []).find(c => c && c.key === targetCk) : course;
                 const instText = mod ? (window.getModuleInstructorsText ? window.getModuleInstructorsText(mod) : (((mod.instructorTitle ? mod.instructorTitle + ' ' : '') + (mod.instructorName || '')).trim())) : '';
+                const _normYr = v => { const s = String(v || '').trim(); if (!s) return ''; return s.startsWith('السنة') ? s : ('السنة ' + s); };
+                const _normSm = v => { const s = String(v || '').trim(); if (!s) return ''; return s.startsWith('الفصل') ? s : ('الفصل ' + s); };
                 window._mbxExamPrefill = {
                     programKey: pk,
                     courseKey: targetCk,
-                    academicYear: (mod && mod.year) || (targetCourse && targetCourse.year) || '',
-                    semester: (mod && mod.semester) || (targetCourse && targetCourse.semester) || '',
+                    academicYear: _normYr((mod && mod.year) || (targetCourse && targetCourse.year) || ''),
+                    semester: _normSm((mod && mod.semester) || (targetCourse && targetCourse.semester) || ''),
                     subjectName: (mod && mod.name) || '',
                     instructorName: instText || ''
                 };
@@ -35444,7 +35446,7 @@ ${JSON.stringify(payload, null, 0)}
     function emsAllowedCoursesForProgram(programKey) {
         const program = programsData[programKey];
         if (!program) return [];
-        const allCourses = program.courses || [];
+        const allCourses = (program.courses || []).filter(c => c && !c.isModuleRecord);
         if (emsIsAdmin()) return allCourses;
         if (emsIsTrainer()) return allCourses.filter(c => emsIsMainTrainerOfCourse(c));
         // مستخدم آخر (سكرتارية/مشرف/مدخل بيانات...): يرى كل دورات البرنامج
@@ -35682,7 +35684,27 @@ ${JSON.stringify(payload, null, 0)}
         if (!pk || !programsData[pk] || !Array.isArray(programsData[pk].courses)) return { pk: null, ck: null, course: null };
         const checked = Array.from(document.querySelectorAll('#emsCourseCheckboxes input[type="checkbox"]:checked')).map(c => c.value);
         const ck = checked[0] || null;
-        const course = ck ? (programsData[pk].courses.find(c => c && c.key === ck) || null) : null;
+        const prog = programsData[pk];
+        // For multi-course programs, prefer the selected module's own course record (where its assessmentConfig lives)
+        if (window.emsIsMultiCourseProgramKey && window.emsIsMultiCourseProgramKey(pk)) {
+            const subSel = document.getElementById('emsExamSubjectSelect');
+            const subInp = document.getElementById('emsExamSubjectName');
+            const selOpt = (subSel && subSel.selectedIndex >= 0) ? subSel.options[subSel.selectedIndex] : null;
+            let modId = (selOpt && selOpt.getAttribute('data-mod-id')) || '';
+            const subName = ((subSel && subSel.value && subSel.value !== '__manual__') ? subSel.value : (subInp ? subInp.value : '')).trim();
+            if (!modId && subName && Array.isArray(prog.modules)) {
+                const mm = prog.modules.find(m => m && String(m.name || '').trim() === subName);
+                if (mm) modId = mm.id;
+            }
+            if (modId && ck) {
+                const modKey = 'mod-' + ck + '-' + modId;
+                const modRec = prog.courses.find(c => c && c.key === modKey)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modId && c.parentBatchKey === ck)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modId);
+                if (modRec) return { pk, ck: modRec.key, course: modRec };
+            }
+        }
+        const course = ck ? (prog.courses.find(c => c && c.key === ck) || null) : null;
         return { pk, ck, course };
     }
 
@@ -36106,7 +36128,7 @@ ${JSON.stringify(payload, null, 0)}
                       const _showSelect = _pMods.length > 0;
                       const _opts = _pMods.map(m => {
                           const _insts = (window.getModuleInstructorsText ? window.getModuleInstructorsText(m) : (((m.instructorTitle ? m.instructorTitle + ' ' : '') + (m.instructorName || '')).trim()));
-                          return `<option value="${m.name.replace(/"/g, '&quot;')}" data-instructor="${_insts.replace(/"/g, '&quot;')}" ${_curSub === m.name ? 'selected' : ''}>${m.name}</option>`;
+                          return `<option value="${m.name.replace(/"/g, '&quot;')}" data-mod-id="${String(m.id || '').replace(/"/g, '&quot;')}" data-year="${String(m.year || '').replace(/"/g, '&quot;')}" data-semester="${String(m.semester || '').replace(/"/g, '&quot;')}" data-instructor="${_insts.replace(/"/g, '&quot;')}" ${_curSub === m.name ? 'selected' : ''}>${m.name}</option>`;
                       }).join('');
                       return `
                         <select id="emsExamSubjectSelect" onchange="window.emsOnSubjectSelectChange && window.emsOnSubjectSelectChange()"
@@ -36756,8 +36778,8 @@ ${JSON.stringify(payload, null, 0)}
             return `
               ${scopeModeToggleHTML}
               <div id="emsCourseModeWrap" class="${scopeMode === 'trainee' ? 'hidden' : ''}">
-                <label class="text-xs text-gray-500 mb-1 block">الدورة / الدورات المشمولة <span class="text-red-500">*</span></label>
-                <p class="text-xs text-red-500 glass-panel rounded-lg px-3 py-2">لا توجد دورات مسجل فيها كمدرب أساسي — لا يمكن إنشاء امتحان</p>
+                <label class="text-xs text-gray-500 mb-1 block">${(window.emsIsMultiCourseProgramKey && window.emsIsMultiCourseProgramKey(pk)) ? 'الدفعة المشمولة' : 'الدورة / الدورات المشمولة'} <span class="text-red-500">*</span></label>
+                <p class="text-xs text-red-500 glass-panel rounded-lg px-3 py-2">لا توجد ${(window.emsIsMultiCourseProgramKey && window.emsIsMultiCourseProgramKey(pk)) ? 'دفعات' : 'دورات'} مسجل فيها كمدرب أساسي — لا يمكن إنشاء امتحان</p>
               </div>
               ${traineeModeHTML}`;
         }
@@ -36767,7 +36789,7 @@ ${JSON.stringify(payload, null, 0)}
               <div id="emsCourseModeWrap" class="${scopeMode === 'trainee' ? 'hidden' : ''} space-y-3">
                 <!-- اختيار الدورات -->
                 <div>
-                  <label class="text-xs text-gray-500 mb-1 block">الدورة / الدورات المشمولة <span class="text-red-500">*</span></label>
+                  <label class="text-xs text-gray-500 mb-1 block">${(window.emsIsMultiCourseProgramKey && window.emsIsMultiCourseProgramKey(pk)) ? 'الدفعة المشمولة' : 'الدورة / الدورات المشمولة'} <span class="text-red-500">*</span></label>
                   <div class="flex flex-wrap gap-2" id="emsCourseCheckboxes">
                     ${allCourses.map(c => `
                       <label class="glass-panel flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm hover:border-primary/40 transition-colors">
@@ -48792,11 +48814,30 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             const opt = sel.options[sel.selectedIndex];
             const inst = (opt && opt.getAttribute('data-instructor')) || '';
             if (instInp) instInp.value = inst;
+            const _applySelectOrOther = (baseId, rawVal, prefix) => {
+                const v = String(rawVal || '').trim();
+                if (!v) return;
+                const sEl = document.getElementById(baseId + 'Select');
+                const oEl = document.getElementById(baseId + 'Other');
+                if (!sEl) return;
+                const opts = Array.from(sEl.options).map(o => o.value);
+                const norm = opts.includes(v) ? v : (opts.includes(prefix + ' ' + v) ? (prefix + ' ' + v) : '');
+                if (norm) {
+                    sEl.value = norm;
+                    if (oEl) { oEl.classList.add('hidden'); oEl.value = ''; }
+                } else {
+                    sEl.value = '__other__';
+                    if (oEl) { oEl.classList.remove('hidden'); oEl.value = v; }
+                }
+            };
+            _applySelectOrOther('emsExamAcademicYear', opt && opt.getAttribute('data-year'), 'السنة');
+            _applySelectOrOther('emsExamSemester', opt && opt.getAttribute('data-semester'), 'الفصل');
         } else {
             inp.classList.add('hidden');
             inp.value = '';
             if (instInp) instInp.value = '';
         }
+        if (typeof emsSyncAssessmentUI === 'function') emsSyncAssessmentUI();
     };
 
     window.emsRefreshModulesDropdown = function (programKey) {
@@ -48810,7 +48851,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             sel.innerHTML = '<option value="">-- اختر المقرر --</option>' +
                 mods.map(m => {
                     const instTxt = window.getModuleInstructorsText(m);
-                    return `<option value="${_esc(m.name)}" data-instructor="${_esc(instTxt)}">${_esc(m.name)}</option>`;
+                    return `<option value="${_esc(m.name)}" data-mod-id="${_esc(m.id || '')}" data-year="${_esc(m.year || '')}" data-semester="${_esc(m.semester || '')}" data-instructor="${_esc(instTxt)}">${_esc(m.name)}</option>`;
                 }).join('') +
                 '<option value="__manual__">أخرى (إدخال يدوي)</option>';
             sel.classList.remove('hidden');
@@ -50126,8 +50167,9 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
     async function _saveScheduleToFirestore(programKey, course, actionLabel) {
         if (typeof db !== 'undefined' && db) {
             try {
+                const _cleanSched = JSON.parse(JSON.stringify(course.weeklySchedule || { slots: [], cells: {} }));
                 await db.collection('programs').doc(programKey).collection('courses').doc(course.key)
-                    .set({ weeklySchedule: course.weeklySchedule }, { merge: true });
+                    .set({ weeklySchedule: _cleanSched }, { merge: true });
             } catch (e) {
                 console.warn('saveSchedule error:', e);
             }
@@ -50245,7 +50287,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         }).join('');
 
         return `
-            <div class="glass-element rounded-xl p-5">
+            <div id="weeklySchedCardWrap-${escCk}" class="glass-element rounded-xl p-5">
                 <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
                     <h3 class="font-bold text-base text-primary flex items-center gap-2">
                         <i class="ph ph-calendar-dots"></i> الجدول الأسبوعي
@@ -50329,7 +50371,18 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                 selectedInstructors: allInsts.slice()
             };
         }
-        renderCourseDetailsContent(prog, course);
+        try {
+            const _wrap = document.getElementById('weeklySchedCardWrap-' + course.key);
+            if (_wrap && typeof window.renderWeeklyScheduleHTML === 'function') {
+                const _tmp = document.createElement('div');
+                _tmp.innerHTML = window.renderWeeklyScheduleHTML(pk, course).trim();
+                const _fresh = _tmp.firstElementChild;
+                if (_fresh) { _wrap.replaceWith(_fresh); return; }
+            }
+            renderCourseDetailsContent(prog, course);
+        } catch (err) {
+            console.warn('schedSetCellFromModule refresh error:', err);
+        }
     };
 
     window.schedToggleCellInstructor = function (pk, ck, cellKey, instName, checked) {
