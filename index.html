@@ -14758,7 +14758,7 @@
                 if (!mod && course && course.isModuleRecord && course.moduleId) {
                     mod = (prog.modules || []).find(m => m && m.id === course.moduleId) || null;
                 }
-                const targetCk = (course && course.isModuleRecord && course.parentBatchKey) ? course.parentBatchKey : (ck || null);
+                const targetCk = (course && course.isModuleRecord && (course.batchKey || course.parentBatchKey)) ? (course.batchKey || course.parentBatchKey) : (ck || null);
                 const targetCourse = targetCk ? (prog.courses || []).find(c => c && c.key === targetCk) : course;
                 const instText = mod ? (window.getModuleInstructorsText ? window.getModuleInstructorsText(mod) : (((mod.instructorTitle ? mod.instructorTitle + ' ' : '') + (mod.instructorName || '')).trim())) : '';
                 const _normYr = v => { const s = String(v || '').trim(); if (!s) return ''; return s.startsWith('السنة') ? s : ('السنة ' + s); };
@@ -35734,7 +35734,7 @@ ${JSON.stringify(payload, null, 0)}
             if (modId && ck) {
                 const modKey = 'mod-' + ck + '-' + modId;
                 const modRec = prog.courses.find(c => c && c.key === modKey)
-                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modId && c.parentBatchKey === ck)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modId && (c.batchKey === ck || c.parentBatchKey === ck))
                     || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modId);
                 if (modRec) return { pk, ck: modRec.key, course: modRec };
             }
@@ -49777,7 +49777,7 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         function _finalGradeFor(mod, studentName) {
             const batchRecKey = 'mod-' + course.key + '-' + mod.id;
             const rec = (prog.courses || []).find(c => c && c.key === batchRecKey)
-                || (prog.courses || []).find(c => c && c.isModuleRecord && c.moduleId === mod.id && c.parentBatchKey === course.key);
+                || (prog.courses || []).find(c => c && c.isModuleRecord && c.moduleId === mod.id && (c.batchKey === course.key || c.parentBatchKey === course.key));
             if (!rec) return NaN;
             // Direct legacy keyed-by-name fallback
             if (rec.grades && rec.grades[studentName] != null) {
@@ -51067,11 +51067,11 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             if (typeof showToast === 'function') showToast('⚠️ حدِّد الامتحان أولاً', 'warning');
             return;
         }
-        const pk = _paperCorrectionBatch.programKey;
-        const ck = _paperCorrectionBatch.courseKey;
         const ex = _paperCorrectionBatch.exam || {};
+        const pk = _paperCorrectionBatch.programKey || ex.programKey;
+        const ck = _paperCorrectionBatch.courseKey || ex.courseKey || (Array.isArray(ex.courseKeys) && ex.courseKeys[0]) || '';
         const prog = (typeof programsData !== 'undefined') ? programsData[pk] : null;
-        const parentCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c.key === ck || c.id === ck) : null;
+        const parentCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c && (c.key === ck || c.id === ck)) : null;
         if (!parentCourse) {
             if (typeof showToast === 'function') showToast('⚠️ لم يتم العثور على الدورة/الدفعة المرتبطة', 'warning');
             return;
@@ -51086,7 +51086,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             if (modObj) {
                 const modKey = 'mod-' + parentCourse.key + '-' + modObj.id;
                 let modRec = prog.courses.find(c => c && c.key === modKey)
-                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modObj.id && c.parentBatchKey === parentCourse.key)
+                    || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modObj.id && (c.batchKey === parentCourse.key || c.parentBatchKey === parentCourse.key))
                     || prog.courses.find(c => c && c.isModuleRecord && c.moduleId === modObj.id);
                 if (modRec) {
                     if ((!Array.isArray(modRec.traineesList) || !modRec.traineesList.length) && Array.isArray(parentCourse.traineesList)) {
@@ -51142,10 +51142,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             return;
         }
         try {
-            if (typeof offlineAwareWrite === 'function') {
-                await offlineAwareWrite(['programs', pk, 'courses', course.key], 'update', { grades: course.grades }, { label: 'تصدير درجات الامتحان' });
+            if (typeof db !== 'undefined' && db) {
+                await db.collection('programs').doc(pk).collection('courses').doc(course.key)
+                    .set({ grades: course.grades, isModuleRecord: !!course.isModuleRecord, moduleId: course.moduleId || null, batchKey: course.batchKey || null }, { merge: true });
+            } else if (typeof offlineAwareWrite === 'function') {
+                await offlineAwareWrite(['programs', pk, 'courses', course.key], 'set', { grades: course.grades }, { label: 'تصدير درجات الامتحان', merge: true });
             }
-            if (typeof showToast === 'function') showToast(`✅ تم اعتماد وتصدير درجات ${exported} طالب إلى سجل الدرجات`, 'success');
+            if (typeof showToast === 'function') showToast(`✅ تم اعتماد وتصدير درجات ${exported} طالب إلى ${course.isModuleRecord ? 'جدول درجات المقرر' : 'سجل الدرجات'}`, 'success');
         } catch (err) {
             console.error('export grades error:', err);
             if (typeof showToast === 'function') showToast('❌ تعذّر حفظ الدرجات في السجل', 'error');
@@ -51382,7 +51385,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                 const prog = (typeof programsData !== 'undefined' && programsData) ? programsData[programKey] : null;
                 const courseObj = (prog && Array.isArray(prog.courses)) ? prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey)) : null;
                 const isModRec = !!(courseObj && courseObj.isModuleRecord);
-                const parentBatchKey = isModRec ? (courseObj.parentBatchKey || '') : '';
+                const parentBatchKey = isModRec ? ((courseObj.batchKey || courseObj.parentBatchKey) || '') : '';
                 const modObj = (isModRec && courseObj.moduleId && prog && Array.isArray(prog.modules))
                     ? prog.modules.find(m => m && m.id === courseObj.moduleId)
                     : null;
