@@ -2492,7 +2492,7 @@
                         <div class="flex flex-col gap-1.5">
                             <label class="text-sm font-semibold text-gray-600">اسم النموذج</label>
                             <input type="text" id="geminiModelInput" disabled dir="ltr"
-                                class="glass-panel px-4 py-2.5 rounded-lg outline-none text-sm font-mono disabled:opacity-60 disabled:cursor-not-allowed" placeholder="gemini-2.5-flash">
+                                class="glass-panel px-4 py-2.5 rounded-lg outline-none text-sm font-mono disabled:opacity-60 disabled:cursor-not-allowed" placeholder="gemini-3.8-flash">
                         </div>
                     </div>
 
@@ -30123,10 +30123,16 @@ ${blocksHtml}
         async function loadGeminiSettingsToForm() {
             const cfg = await fetchGeminiConfig();
             document.getElementById('geminiApiKeyInput').value = cfg.apiKey || '';
-            document.getElementById('geminiModelInput').value  = cfg.model  || 'gemini-2.5-flash';
+            document.getElementById('geminiModelInput').value  = (_resolveGeminiModel(cfg.model));
             updateGeminiConfigStatusBadge(!!cfg.apiKey);
         }
 
+        function _resolveGeminiModel(m) {
+            const s = String(m || '').trim().replace(/^models\//, '');
+            if (!s || /^gemini-(1\.5|2\.0)/i.test(s)) return 'gemini-3.8-flash';
+            return s;
+        }
+        window._resolveGeminiModel = _resolveGeminiModel;
         function updateGeminiConfigStatusBadge(isConfigured) {
             const badge = document.getElementById('geminiConfigStatusBadge');
             if (!badge) return;
@@ -30159,7 +30165,7 @@ ${blocksHtml}
 
         async function saveGeminiSettings() {
             const apiKey = document.getElementById('geminiApiKeyInput')?.value.trim();
-            const model  = document.getElementById('geminiModelInput')?.value.trim() || 'gemini-2.5-flash';
+            const model  = _resolveGeminiModel(document.getElementById('geminiModelInput')?.value.trim());
             if (!apiKey) { showToast('⚠️ الرجاء إدخال مفتاح Gemini API', 'warning'); return; }
             const cfg = { apiKey, model };
             const encStr = await secEncryptJSON(cfg);
@@ -30626,7 +30632,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
             let resp, data;
             try {
-                resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+                resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -30807,7 +30813,7 @@ ${!ocrQuestions.length ? '\nملاحظة: هذه القائمة فارغة، أ�
 
                 let resp, data;
                 try {
-                    resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+                    resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -33403,7 +33409,7 @@ ${JSON.stringify(payload, null, 0)}
 - إن كان سؤال لا يشترك بفكرته مع أي سؤال آخر في القائمة، ضعه وحده في مجموعة خاصة به (questionIds بعنصر واحد).
 - استخدم فقط قيم id كما وردت في القائمة، دون تعديلها.`;
 
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -33507,7 +33513,7 @@ ${JSON.stringify(payload, null, 0)}
 
 إن لم يتطابق أي سؤال مع الفكرة، أرجع { "matchedIds": [] }. استخدم فقط قيم id كما وردت في القائمة، دون تعديلها.`;
 
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(_resolveGeminiModel(cfg.model))}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -51288,14 +51294,30 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         let list = [];
         try {
             if (typeof db !== 'undefined' && db) {
-                const snap = await db.collection('exams')
+                const prog = (typeof programsData !== 'undefined' && programsData) ? programsData[programKey] : null;
+                const courseObj = (prog && Array.isArray(prog.courses)) ? prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey)) : null;
+                const isModRec = !!(courseObj && courseObj.isModuleRecord);
+                const parentBatchKey = isModRec ? (courseObj.parentBatchKey || '') : '';
+                const modObj = (isModRec && courseObj.moduleId && prog && Array.isArray(prog.modules))
+                    ? prog.modules.find(m => m && m.id === courseObj.moduleId)
+                    : null;
+                const modName = String((modObj && modObj.name) || (courseObj && courseObj.moduleName) || (courseObj && courseObj.title) || '').trim();
+                const snap = await db.collection('examinations')
                     .where('programKey', '==', programKey)
                     .get();
                 snap.forEach(d => {
                     const ex = d.data() || {};
-                    const matchCourse = !ex.courseKey || ex.courseKey === courseKey || (Array.isArray(ex.courseKeys) && ex.courseKeys.includes(courseKey));
-                    if (matchCourse) list.push({ id: d.id, ...ex });
+                    const exCourseMatch = !ex.courseKey || ex.courseKey === courseKey || (Array.isArray(ex.courseKeys) && ex.courseKeys.includes(courseKey));
+                    if (isModRec) {
+                        const batchMatch = !parentBatchKey || !ex.courseKey || ex.courseKey === parentBatchKey || (Array.isArray(ex.courseKeys) && ex.courseKeys.includes(parentBatchKey));
+                        const exSub = String(ex.subjectName || ex.subject || ex.moduleName || '').trim();
+                        const subjMatch = (modName && exSub && exSub === modName) || (courseObj.moduleId && ex.moduleId === courseObj.moduleId);
+                        if (exCourseMatch || (batchMatch && subjMatch)) list.push({ id: d.id, ...ex });
+                    } else {
+                        if (exCourseMatch) list.push({ id: d.id, ...ex });
+                    }
                 });
+                list.sort((a, b) => String(b.createdAt || b.updatedAt || b.examDate || '').localeCompare(String(a.createdAt || a.updatedAt || a.examDate || '')));
             }
         } catch (err) {
             console.warn('mbxLoadCourseExamsCard error:', err);
