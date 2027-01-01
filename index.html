@@ -28045,6 +28045,10 @@
                 if (_paperResultsList.examId === batch.examId) {
                     _paperResultsList.loaded = false;
                 }
+                // مزامنة تلقائية للعلامات إلى جدول درجات المقرر / الدورة فور حفظ التصحيح الورقي
+                if (savedCount && typeof window.pcExportGradesToGradebook === 'function') {
+                    window.pcExportGradesToGradebook({ silent: true }).catch(() => {});
+                }
 
                 if (failedCount) {
                     showToast(`⚠️ تم حفظ ${savedCount} طالب — تعذّر حفظ ${failedCount}`, 'warning');
@@ -51062,9 +51066,10 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
     };
 
     // 2. اعتماد العلامات وتصديرها إلى جدول الدرجات الشامل للدفعة/المقرر
-    window.pcExportGradesToGradebook = async function () {
+    window.pcExportGradesToGradebook = async function (opts) {
+        const silent = !!(opts && opts.silent);
         if (typeof _paperCorrectionBatch === 'undefined' || !_paperCorrectionBatch.exam) {
-            if (typeof showToast === 'function') showToast('⚠️ حدِّد الامتحان أولاً', 'warning');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ حدِّد الامتحان أولاً', 'warning');
             return;
         }
         const ex = _paperCorrectionBatch.exam || {};
@@ -51073,7 +51078,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         const prog = (typeof programsData !== 'undefined') ? programsData[pk] : null;
         const parentCourse = prog && Array.isArray(prog.courses) ? prog.courses.find(c => c && (c.key === ck || c.id === ck)) : null;
         if (!parentCourse) {
-            if (typeof showToast === 'function') showToast('⚠️ لم يتم العثور على الدورة/الدفعة المرتبطة', 'warning');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ لم يتم العثور على الدورة/الدفعة المرتبطة', 'warning');
             return;
         }
         // In multi-course programs, target the module's own course record (mod-batchKey-modId)
@@ -51100,12 +51105,12 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             ? course.traineesList
             : (Array.isArray(parentCourse.traineesList) ? parentCourse.traineesList : []);
         if (!trainees.length) {
-            if (typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب مسجلون في سجل هذه الدفعة', 'warning');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ لا يوجد طلاب مسجلون في سجل هذه الدفعة', 'warning');
             return;
         }
         const graded = (_paperCorrectionBatch.students || []).filter(s => s && s.name && s.grading);
         if (!graded.length) {
-            if (typeof showToast === 'function') showToast('⚠️ لا توجد علامات مصحَّحة جاهزة للتصدير بعد', 'warning');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ لا توجد علامات مصحَّحة جاهزة للتصدير بعد', 'warning');
             return;
         }
         // Map exam.assessmentSlot to the exact gradebook array key and column index
@@ -51138,7 +51143,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             exported++;
         });
         if (!exported) {
-            if (typeof showToast === 'function') showToast('⚠️ لم تتطابق أسماء الطلاب المصحَّحة مع قائمة طلاب الدفعة', 'warning');
+            if (!silent && typeof showToast === 'function') showToast('⚠️ لم تتطابق أسماء الطلاب المصحَّحة مع قائمة طلاب الدفعة', 'warning');
             return;
         }
         try {
@@ -51148,7 +51153,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             } else if (typeof offlineAwareWrite === 'function') {
                 await offlineAwareWrite(['programs', pk, 'courses', course.key], 'set', { grades: course.grades }, { label: 'تصدير درجات الامتحان', merge: true });
             }
-            if (typeof showToast === 'function') showToast(`✅ تم اعتماد وتصدير درجات ${exported} طالب إلى ${course.isModuleRecord ? 'جدول درجات المقرر' : 'سجل الدرجات'}`, 'success');
+            if (!silent && typeof showToast === 'function') showToast(`✅ تم اعتماد وتصدير درجات ${exported} طالب إلى ${course.isModuleRecord ? 'جدول درجات المقرر' : 'سجل الدرجات'}`, 'success');
         } catch (err) {
             console.error('export grades error:', err);
             if (typeof showToast === 'function') showToast('❌ تعذّر حفظ الدرجات في السجل', 'error');
@@ -51374,6 +51379,98 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
             </div>`;
     };
 
+    window.mbxAutoPullPaperGradesForCourse = async function (programKey, courseKey, examsList) {
+        if (typeof db === 'undefined' || !db || !Array.isArray(examsList) || !examsList.length) return;
+        const prog = (typeof programsData !== 'undefined' && programsData) ? programsData[programKey] : null;
+        if (!prog || !Array.isArray(prog.courses)) return;
+        const course = prog.courses.find(c => c && (c.key === courseKey || c.id === courseKey));
+        if (!course) return;
+        const parentBatch = (course.isModuleRecord && course.batchKey)
+            ? prog.courses.find(c => c && c.key === course.batchKey)
+            : null;
+        const trainees = (Array.isArray(course.traineesList) && course.traineesList.length)
+            ? course.traineesList
+            : ((parentBatch && Array.isArray(parentBatch.traineesList)) ? parentBatch.traineesList : []);
+        if (!trainees.length) return;
+        if (!course.grades) course.grades = {};
+        if (!window._gradesData) window._gradesData = {};
+        const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        let changed = 0;
+
+        for (const ex of examsList) {
+            if (!ex || !ex.id) continue;
+            let snap;
+            try {
+                snap = await db.collection('paperExamSubmissions').where('examId', '==', ex.id).get();
+            } catch (_) {
+                continue;
+            }
+            if (!snap || snap.empty) continue;
+            const _slot = ex.assessmentSlot || {};
+            const _rawType = String(_slot.type || ex.examType || 'exam').toLowerCase();
+            const _slotKey = _rawType.includes('quiz') ? 'quizzes'
+                : (_rawType.includes('pract') ? 'practs'
+                : (_rawType.includes('proj') ? 'projects' : 'exams'));
+            const _slotIdx = Number.isFinite(Number(_slot.index)) ? Number(_slot.index) : 0;
+            const _wCfg = (course.assessmentConfig && Array.isArray(course.assessmentConfig[_slotKey]))
+                ? parseFloat(course.assessmentConfig[_slotKey][_slotIdx])
+                : (Number(ex.assessmentWeight) || NaN);
+
+            snap.forEach(doc => {
+                const sub = doc.data() || {};
+                if (sub.status !== 'graded' && sub.earnedMark == null) return;
+                const sName = String(sub.traineeName || sub.name || '').trim();
+                if (!sName) return;
+                const idx = trainees.findIndex(t => norm(t) === norm(sName));
+                if (idx === -1) return;
+                const rawEarned = Number(sub.earnedMark);
+                const rawTotal = Number(sub.totalMark) || 0;
+                if (!Number.isFinite(rawEarned)) return;
+                const weighted = (!isNaN(_wCfg) && _wCfg > 0 && rawTotal > 0)
+                    ? Math.round(((rawEarned / rawTotal) * _wCfg) * 100) / 100
+                    : rawEarned;
+                const k = String(idx);
+                if (!course.grades[k]) course.grades[k] = {};
+                if (!Array.isArray(course.grades[k][_slotKey])) course.grades[k][_slotKey] = [];
+                const prev = course.grades[k][_slotKey][_slotIdx];
+                if (prev === undefined || prev === null || prev === '' || Number(prev) !== weighted) {
+                    course.grades[k][_slotKey][_slotIdx] = weighted;
+                    window._gradesData[`${course.key}_${idx}_${_slotKey}_${_slotIdx}`] = weighted;
+                    changed++;
+                }
+            });
+        }
+
+        if (changed > 0) {
+            try {
+                await db.collection('programs').doc(programKey).collection('courses').doc(course.key)
+                    .set({
+                        grades: course.grades,
+                        isModuleRecord: !!course.isModuleRecord,
+                        moduleId: course.moduleId || null,
+                        batchKey: course.batchKey || null
+                    }, { merge: true });
+            } catch (_) {}
+            // إعادة رسم جدول درجات المقرر في مكانه لإظهار العلامات المسحوبة فوراً
+            const panel = document.getElementById('gradesTablePanel-' + course.key);
+            if (panel && typeof buildGradesTableHTML === 'function') {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = buildGradesTableHTML(programKey, course).trim();
+                const fresh = tmp.firstElementChild;
+                if (fresh) {
+                    // فتح الجدول تلقائياً إذا تم سحب درجات جديدة
+                    const bodyEl = fresh.querySelector('#courseGradesBody-' + CSS.escape(course.key));
+                    const iconEl = fresh.querySelector('#courseGradesToggleIcon-' + CSS.escape(course.key));
+                    if (bodyEl && bodyEl.classList.contains('hidden')) {
+                        bodyEl.classList.remove('hidden');
+                        if (iconEl) iconEl.style.transform = 'rotate(180deg)';
+                    }
+                    panel.replaceWith(fresh);
+                }
+            }
+        }
+    };
+
     window.mbxLoadCourseExamsCard = async function (programKey, courseKey) {
         const body = document.getElementById('mbxCourseExamsBody_' + courseKey);
         const countEl = document.getElementById('mbxCourseExamsCount_' + courseKey);
@@ -51422,6 +51519,10 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
         window._mbxCourseExamsCache = window._mbxCourseExamsCache || {};
         window._mbxCourseExamsCache[programKey + '__' + courseKey] = list;
+        // سحب تلقائي لعلامات التصحيح الورقي المحفوظة في paperExamSubmissions إلى جدول درجات المقرر
+        if (list.length && typeof window.mbxAutoPullPaperGradesForCourse === 'function') {
+            window.mbxAutoPullPaperGradesForCourse(programKey, courseKey, list).catch(() => {});
+        }
         const _canOpenExam = !isTraineeOrGuest && (
             (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin')
             || (typeof hasPermission === 'function' && (hasPermission('editExam') || hasPermission('viewExam')))
