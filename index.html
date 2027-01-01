@@ -18250,6 +18250,17 @@
                 }
             });
         };
+        window.mbxToggleSortPopover = function (popId, ev) {
+            if (ev) ev.stopPropagation();
+            document.querySelectorAll('.mbx-sort-popover').forEach(el => {
+                if (el.id !== popId) el.classList.add('hidden');
+            });
+            const pop = document.getElementById(popId);
+            if (pop) pop.classList.toggle('hidden');
+        };
+        document.addEventListener('click', function () {
+            document.querySelectorAll('.mbx-sort-popover').forEach(el => el.classList.add('hidden'));
+        });
         window.mbxApplyTraineesSort = function (courseKey, val) {
             if (!val) return;
             const body = document.getElementById('courseTraineesBody-' + courseKey);
@@ -18257,14 +18268,17 @@
             const list = body.querySelector('.space-y-2');
             if (!list) return;
             const items = Array.from(list.children);
-            const getName = el => {
-                const nameNode = el.querySelector('.font-semibold, .font-bold, p.text-sm') || el;
-                return _mbxNormAr(nameNode.textContent || '');
-            };
-            items.sort((a, b) => val === 'name-desc'
-                ? getName(b).localeCompare(getName(a), 'ar')
-                : getName(a).localeCompare(getName(b), 'ar'));
+            const getName = el => _mbxNormAr(el.getAttribute('data-student-name') || (el.querySelector('p.font-semibold, p.text-sm')?.textContent || ''));
+            const getIdx = el => parseInt(el.getAttribute('data-orig-idx') || '0', 10);
+            items.sort((a, b) => {
+                if (val === 'name-asc')  return getName(a).localeCompare(getName(b), 'ar');
+                if (val === 'name-desc') return getName(b).localeCompare(getName(a), 'ar');
+                if (val === 'newest')    return getIdx(b) - getIdx(a);
+                if (val === 'oldest')    return getIdx(a) - getIdx(b);
+                return 0;
+            });
             items.forEach(el => list.appendChild(el));
+            document.querySelectorAll('.mbx-sort-popover').forEach(el => el.classList.add('hidden'));
         };
         window.mbxSortGradesTable = function (tableSelector, mode, stateKey, btnId) {
             const tbl = document.querySelector(tableSelector);
@@ -19681,14 +19695,17 @@
                         <span class=\"text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold\">${trainees.length} متدرب</span>
                     </h3>
                     <div class=\"flex items-center gap-1.5 flex-wrap\">
-                        <select onchange=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table',this.value)\"
-                            class=\"card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary\">
-                            <option value=\"\">ترتيب حسب...</option>
-                            <option value=\"name-asc\">أبجدي: أ ← ي</option>
-                            <option value=\"name-desc\">أبجدي: ي ← أ</option>
-                            <option value=\"score-desc\">المجموع: الأعلى ← الأقل</option>
-                            <option value=\"score-asc\">المجموع: الأقل ← الأعلى</option>
-                        </select>
+                        <div class=\"relative card-open-only hidden\">
+                            <button type=\"button\" onclick=\"mbxToggleSortPopover('gtSortPop-${course.key}',event)\" class=\"w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors\" title=\"ترتيب الجدول\">
+                                <i class=\"ph ph-funnel text-sm\"></i>
+                            </button>
+                            <div id=\"gtSortPop-${course.key}\" class=\"mbx-sort-popover hidden absolute left-0 top-10 z-50 w-48 glass-element rounded-xl p-1.5 shadow-xl border border-primary/20 bg-white/95 backdrop-blur-md space-y-0.5 text-xs\">
+                                <button type=\"button\" onclick=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table','name-asc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))\" class=\"w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2\"><i class=\"ph ph-sort-ascending\"></i> أبجدي: أ ← ي</button>
+                                <button type=\"button\" onclick=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table','name-desc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))\" class=\"w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2\"><i class=\"ph ph-sort-descending\"></i> أبجدي: ي ← أ</button>
+                                <button type=\"button\" onclick=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table','score-desc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))\" class=\"w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2\"><i class=\"ph ph-arrow-down\"></i> المجموع: الأعلى ← الأقل</button>
+                                <button type=\"button\" onclick=\"mbxApplyGradesSort('#gradesTablePanel-${course.key} table','score-asc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))\" class=\"w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2\"><i class=\"ph ph-arrow-up\"></i> المجموع: الأقل ← الأعلى</button>
+                            </div>
+                        </div>
                         ${canEdit ? `<button type=\"button\"
                             class=\"card-open-only hidden text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition\"
                             onclick=\"saveAllGrades('${programKey}','${course.key}')\">
@@ -20074,12 +20091,17 @@
                                     <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${course.traineesCount}</span>
                                 </h3>
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <select onchange="mbxApplyTraineesSort('${course.key}',this.value)"
-                                        class="card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary">
-                                        <option value="">ترتيب حسب...</option>
-                                        <option value="name-asc">أبجدي: أ ← ي</option>
-                                        <option value="name-desc">أبجدي: ي ← أ</option>
-                                    </select>
+                                    <div class="relative card-open-only hidden">
+                                        <button type="button" onclick="mbxToggleSortPopover('trSortPop-${course.key}',event)" class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="ترتيب وفلترة الطلاب">
+                                            <i class="ph ph-funnel text-sm"></i>
+                                        </button>
+                                        <div id="trSortPop-${course.key}" class="mbx-sort-popover hidden absolute left-0 top-10 z-50 w-44 glass-element rounded-xl p-1.5 shadow-xl border border-primary/20 bg-white/95 backdrop-blur-md space-y-0.5 text-xs">
+                                            <button type="button" onclick="mbxApplyTraineesSort('${course.key}','name-asc')" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-sort-ascending"></i> أبجدي: أ ← ي</button>
+                                            <button type="button" onclick="mbxApplyTraineesSort('${course.key}','name-desc')" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-sort-descending"></i> أبجدي: ي ← أ</button>
+                                            <button type="button" onclick="mbxApplyTraineesSort('${course.key}','newest')" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-clock-clockwise"></i> الأحدث ← الأقدم</button>
+                                            <button type="button" onclick="mbxApplyTraineesSort('${course.key}','oldest')" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-clock-counter-clockwise"></i> الأقدم ← الأحدث</button>
+                                        </div>
+                                    </div>
                                     ${hasPermission('addTrainee') && !document.body.classList.contains('trainer-mode') ? `<button class="card-open-only hidden text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors" onclick="addTrainee('${programKey}', '${course.key}')">
                                     <i class="ph ph-user-plus"></i> ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'إضافة طالب' : 'إضافة متدرب'}
                                     </button>` : ''}
@@ -20093,7 +20115,7 @@
                             ${realTrainees.length > 0 ? `
                             <div class="space-y-2">
                                 ${realTrainees.map((name, i) => { const safeName = name.replace(/'/g, "\\'"); return `
-                                <div class="glass-panel p-3 rounded-lg flex items-center justify-between">
+                                <div class="glass-panel p-3 rounded-lg flex items-center justify-between" data-orig-idx="${i}" data-student-name="${String(name || '').replace(/"/g, '&quot;')}">
                                     <div class="flex items-center gap-3 cursor-pointer group" onclick="viewCourseTraineeByName('${safeName}')" title="عرض بيانات المتدرب">
                                         <div class="w-8 h-8 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center text-primary text-xs font-bold">م${i+1}</div>
                                         <div>
@@ -23740,16 +23762,16 @@
             else mevOpenInlineSessionPage(template);
         }
 
-        // ── بطاقة "إعدادات أداة القياس والتقييم" (مشتركة بين صفحة الجلسة المدمجة
+        // ── بطاقة "إعدادات جلسة القياس والتقييم" (مشتركة بين صفحة الجلسة المدمجة
         // وصفحة "جلسة قياس وتقييم جديدة") ──
         function mevSessionSettingsCardHTML(existingRecord) {
             const src = existingRecord || _mevSessionDraft || {};
             const todayStr = src.assessmentDate || new Date().toISOString().slice(0, 10);
             return `
-                  <!-- قسم إعدادات أداة القياس والتقييم (بنفس عناصر قسم إعدادات الامتحان) -->
+                  <!-- قسم إعدادات جلسة القياس والتقييم (بنفس عناصر قسم إعدادات الامتحان) -->
                   <div class="glass-element rounded-xl p-5">
                     <h3 class="font-bold text-base mb-4 text-primary flex items-center gap-2">
-                      <i class="ph ph-info"></i> إعدادات أداة القياس والتقييم
+                      <i class="ph ph-info"></i> إعدادات جلسة القياس والتقييم
                       ${existingRecord ? `<span class="ms-auto inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-300/70 bg-gradient-to-l from-amber-50 to-amber-100/60 text-amber-700 shadow-sm"><i class="ph ph-pencil-simple-line text-xs"></i> وضع التعديل</span>` : ''}
                     </h3>
                     <div class="grid grid-cols-1 gap-3">
@@ -23918,7 +23940,7 @@
         }
 
         // ══════════════════════════════════════════════════════════════════
-        // صفحة "جلسة قياس وتقييم جديدة": بطاقة إعدادات أداة القياس والتقييم
+        // صفحة "جلسة قياس وتقييم جديدة": بطاقة إعدادات جلسة القياس والتقييم
         // أعلى الصفحة، وأسفلها بطاقة "اختيار بطاقة قياس وتقييم" المخزَّنة
         // (بجانب عنوانها زرا البحث عن بطاقة مخزنة وإنشاء بطاقة جديدة).
         // عند إنشاء بطاقة جديدة تُحذف بطاقة الاختيار ويحل محلها نموذج الإنشاء
@@ -24162,7 +24184,7 @@
             openMevTraineeChoiceModal();
         }
 
-        // ─── خانتا "البرنامج" و"الدورة" داخل قسم إعدادات أداة القياس والتقييم
+        // ─── خانتا "البرنامج" و"الدورة" داخل قسم إعدادات جلسة القياس والتقييم
         // (بنفس أسلوب خانتي البرنامج/الدورة في صفحة "تصميم امتحان جديد") ───
         function mevBuildProgramOptionsHTML(selectedPk) {
             const progs = Object.keys(programsData || {})
@@ -37105,7 +37127,7 @@ ${JSON.stringify(payload, null, 0)}
                   <label class="flex-1 glass-panel flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer text-sm hover:border-primary/40 transition-colors">
                     <input type="radio" name="emsScopeMode" value="trainee" class="accent-primary"
                       ${scopeMode === 'trainee' ? 'checked' : ''} onchange="emsToggleScopeMode()">
-                    <span>إضافة متدرب</span>
+                    <span>إضافة متدرب / طالب</span>
                   </label>
                 </div>
               </div>`;
@@ -37117,7 +37139,7 @@ ${JSON.stringify(payload, null, 0)}
                 <label class="text-xs text-gray-500 mb-1 block">المتدربون المضافون للامتحان <span class="text-red-500">*</span></label>
                 <button type="button" onclick="emsOpenAddFreeTraineeChoice()"
                     class="w-full glass-panel hover:border-primary hover:bg-primary/5 rounded-lg px-3 py-2.5 text-sm flex items-center justify-center gap-2 text-primary font-semibold transition-colors">
-                  <i class="ph ph-user-plus"></i> إضافة متدرب
+                  <i class="ph ph-user-plus"></i> إضافة متدرب / طالب
                 </button>
                 <div id="emsFreeTraineesChips" class="flex flex-wrap gap-2 mt-3">
                   ${emsRenderFreeTraineesChipsHTML(freeTraineesList)}
@@ -37257,7 +37279,7 @@ ${JSON.stringify(payload, null, 0)}
             <div class="glass-panel bg-white/90 w-full max-w-sm rounded-2xl p-6 shadow-2xl" onclick="event.stopPropagation()">
                 <div class="flex items-center justify-between mb-5 pb-4 border-b border-white/40">
                     <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
-                        <i class="ph ph-user-plus text-primary"></i> إضافة متدرب للامتحان
+                        <i class="ph ph-user-plus text-primary"></i> إضافة متدرب / طالب للامتحان
                     </h2>
                     <button class="glass-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 hover:border-red-200" onclick="emsCloseAddFreeTraineeChoice()">
                         <i class="ph ph-x text-lg"></i>
@@ -49611,10 +49633,10 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                                 <p class="text-[11px] text-gray-400">${_esc(yrSem || '—')}</p>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end" onclick="event.stopPropagation()">
-                                ${(batchKey && !document.body.classList.contains('guest-mode') && !document.body.classList.contains('trainee-mode') && typeof hasPermission === 'function' && hasPermission('addExam')) ? `<button type="button" title="إنشاء امتحان للمقرر" onclick="window.mbxCreateExamForModule('${programKey}', '${_esc(batchKey)}', '${_esc(m.id)}')" class="px-2.5 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors"><i class="ph ph-exam text-sm"></i> إنشاء امتحان</button>` : ''}
+                                ${(batchKey && !document.body.classList.contains('guest-mode') && !document.body.classList.contains('trainee-mode') && typeof hasPermission === 'function' && hasPermission('addExam')) ? `<button type="button" title="إنشاء امتحان للمقرر" onclick="window.mbxCreateExamForModule('${programKey}', '${_esc(batchKey)}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center transition-colors"><i class="ph ph-exam text-sm"></i></button>` : ''}
                                 ${canEdit ? `<button type="button" title="تعديل المقرر" onclick="window.editProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-sm"></i></button>` : ''}
                                 ${canDel ? `<button type="button" title="حذف المقرر" onclick="window.deleteProgramModule('${programKey}', '${_esc(m.id)}')" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-sm"></i></button>` : ''}
-                                <button type="button" onclick="${m.academicCourseId ? `window.mbxOpenLinkedAcademicCourse('${_esc(m.academicCourseId)}')` : `if(typeof showToast==='function'){showToast('⚠️ لا يوجد مقرر مرفق', 'warning');}else{alert('لا يوجد مقرر مرفق');}`}" class="px-2.5 h-8 rounded-lg ${m.academicCourseId ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors" title="${m.academicCourseId ? 'فتح المقرر في الموسوعة' : 'لا يوجد مقرر مرفق'}"><i class="ph ${m.academicCourseId ? 'ph-eye' : 'ph-book-open'} text-sm"></i> عرض</button>
+                                <button type="button" onclick="${m.academicCourseId ? `window.mbxOpenLinkedAcademicCourse('${_esc(m.academicCourseId)}')` : `if(typeof showToast==='function'){showToast('⚠️ لا يوجد مقرر مرفق', 'warning');}else{alert('لا يوجد مقرر مرفق');}`}" class="w-8 h-8 rounded-lg ${m.academicCourseId ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'} text-[11px] font-bold flex items-center gap-1 whitespace-nowrap transition-colors" title="${m.academicCourseId ? 'فتح المقرر في الموسوعة' : 'لا يوجد مقرر مرفق'}"><i class="ph ${m.academicCourseId ? 'ph-eye' : 'ph-book-open'} text-sm"></i></button>
                             </div>
                         </div>`;
                     }).join('')}
@@ -50180,14 +50202,17 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         <i class="ph ph-exam"></i> جدول الدرجات الشامل
                     </h3>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        <select onchange="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table',this.value)"
-                            class="card-open-only hidden text-[11px] bg-white border border-gray-200 text-gray-700 px-2 py-1.5 rounded-lg font-semibold focus:outline-none focus:border-primary">
-                            <option value="">ترتيب حسب...</option>
-                            <option value="name-asc">أبجدي: أ ← ي</option>
-                            <option value="name-desc">أبجدي: ي ← أ</option>
-                            <option value="score-desc">المحصلة: الأعلى ← الأقل</option>
-                            <option value="score-asc">المحصلة: الأقل ← الأعلى</option>
-                        </select>
+                        <div class="relative card-open-only hidden">
+                            <button type="button" onclick="mbxToggleSortPopover('mcSortPop-${_esc(course.key)}',event)" class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="ترتيب الجدول الشامل">
+                                <i class="ph ph-funnel text-sm"></i>
+                            </button>
+                            <div id="mcSortPop-${_esc(course.key)}" class="mbx-sort-popover hidden absolute left-0 top-10 z-50 w-48 glass-element rounded-xl p-1.5 shadow-xl border border-primary/20 bg-white/95 backdrop-blur-md space-y-0.5 text-xs">
+                                <button type="button" onclick="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table','name-asc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-sort-ascending"></i> أبجدي: أ ← ي</button>
+                                <button type="button" onclick="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table','name-desc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-sort-descending"></i> أبجدي: ي ← أ</button>
+                                <button type="button" onclick="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table','score-desc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-arrow-down"></i> المحصلة: الأعلى ← الأقل</button>
+                                <button type="button" onclick="mbxApplyGradesSort('#multiGradesBody-${_esc(course.key)} table','score-asc');document.querySelectorAll('.mbx-sort-popover').forEach(e=>e.classList.add('hidden'))" class="w-full text-right px-2.5 py-1.5 rounded-lg hover:bg-primary/10 hover:text-primary font-semibold flex items-center gap-2"><i class="ph ph-arrow-up"></i> المحصلة: الأقل ← الأعلى</button>
+                            </div>
+                        </div>
                         <button type="button" id="multiGradesToggleBtn-${_esc(course.key)}" onclick="toggleCourseSection('multiGradesBody-${_esc(course.key)}','multiGradesToggleIcon-${_esc(course.key)}')"
                             class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الدرجات الشامل">
                             <i id="multiGradesToggleIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
@@ -51744,7 +51769,7 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                         <i class="ph ph-exam"></i> الامتحانات
                         <span id="mbxCourseExamsCount_${course.key || course.id}" class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">0</span>
                     </h3>
-                    ${(!document.body.classList.contains('guest-mode') && !document.body.classList.contains('trainee-mode') && typeof esCreateNewExam === 'function')
+                    ${(!document.body.classList.contains('guest-mode') && !document.body.classList.contains('trainee-mode') && typeof esCreateNewExam === 'function' && typeof hasPermission === 'function' && hasPermission('addExam'))
                         ? `<button type="button" onclick="esCreateNewExam('${safePk}', '${safeCk}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors"><i class="ph ph-plus"></i> امتحان جديد</button>`
                         : ''}
                 </div>
@@ -51905,11 +51930,11 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         if (list.length && typeof window.mbxAutoPullPaperGradesForCourse === 'function') {
             window.mbxAutoPullPaperGradesForCourse(programKey, courseKey, list).catch(() => {});
         }
-        const _canOpenExam = !isTraineeOrGuest && (
-            (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin')
-            || (typeof hasPermission === 'function' && (hasPermission('editExam') || hasPermission('viewExam')))
-            || (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'trainer')
-        );
+        const _isFullAdmin = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin' && !currentUser.isRestrictedSubUser);
+        const _canViewExam   = !isTraineeOrGuest && (_isFullAdmin || (typeof hasPermission === 'function' && (hasPermission('viewExam') || hasPermission('editExam') || hasPermission('deleteExam'))));
+        const _canEditExam   = !isTraineeOrGuest && (_isFullAdmin || (typeof hasPermission === 'function' && hasPermission('editExam')));
+        const _canDeleteExam = !isTraineeOrGuest && (_isFullAdmin || (typeof hasPermission === 'function' && hasPermission('deleteExam')));
+        const _canOpenExam   = _canViewExam;
         body.innerHTML = list.map(ex => {
             const typeLbl = (typeof esExamTypeLabel === 'function')
                 ? esExamTypeLabel(ex)
@@ -51931,11 +51956,9 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                     </div>
                     <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${stCls}">${st}</span>
-                        ${_canOpenExam ? `
-                        <button type="button" title="تعديل الامتحان" onclick="if(typeof emsRequestEditExam==='function')emsRequestEditExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-xs"></i></button>
-                        <button type="button" title="طباعة الامتحان" onclick="if(typeof emsPrintExam==='function')emsPrintExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-gray-700 flex items-center justify-center"><i class="ph ph-printer text-xs"></i></button>
-                        ${(typeof hasPermission === 'function' && hasPermission('deleteExam')) ? `<button type="button" title="حذف الامتحان" onclick="if(typeof emsConfirmDeleteExam==='function')emsConfirmDeleteExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-xs"></i></button>` : ''}
-                        ` : ''}
+                        ${_canEditExam ? `<button type="button" title="تعديل الامتحان" onclick="if(typeof emsRequestEditExam==='function')emsRequestEditExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary flex items-center justify-center"><i class="ph ph-pencil-simple text-xs"></i></button>` : ''}
+                        ${_canViewExam ? `<button type="button" title="طباعة الامتحان" onclick="if(typeof emsPrintExam==='function')emsPrintExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-gray-700 flex items-center justify-center"><i class="ph ph-printer text-xs"></i></button>` : ''}
+                        ${_canDeleteExam ? `<button type="button" title="حذف الامتحان" onclick="if(typeof emsConfirmDeleteExam==='function')emsConfirmDeleteExam('${programKey}','${courseKey}','${esc(ex.id)}')" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center"><i class="ph ph-trash text-xs"></i></button>` : ''}
                     </div>
                 </div>`;
             }
