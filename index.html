@@ -18186,6 +18186,120 @@
 
         // ======== إظهار/إخفاء أقسام صفحة تفاصيل الدورة (نمط موحّد لكل الأقسام القابلة للطي) ========
         // تُستخدم لتبديل ظهور: المتدربون، جدول الحضور والمشاركة، جدول التقييم، جدول الدرجات الشامل
+        window._mbxSortState = window._mbxSortState || {};
+        function _mbxToggleSortDir(key) {
+            const cur = window._mbxSortState[key] || 'asc';
+            const next = cur === 'asc' ? 'desc' : 'asc';
+            window._mbxSortState[key] = next;
+            return next;
+        }
+        window.mbxSortTraineesDOM = function (courseKey) {
+            const body = document.getElementById('courseTraineesBody-' + courseKey);
+            if (!body) return;
+            const list = body.querySelector('.space-y-2');
+            if (!list) return;
+            const dir = _mbxToggleSortDir('tr_' + courseKey);
+            const items = Array.from(list.children);
+            items.sort((a, b) => {
+                const na = (a.querySelector('p, span.font-bold, .font-semibold')?.textContent || a.textContent || '').trim();
+                const nb = (b.querySelector('p, span.font-bold, .font-semibold')?.textContent || b.textContent || '').trim();
+                return dir === 'asc' ? na.localeCompare(nb, 'ar') : nb.localeCompare(na, 'ar');
+            });
+            items.forEach(el => list.appendChild(el));
+            const btn = document.getElementById('trSortBtn-' + courseKey);
+            if (btn) btn.innerHTML = `<i class="ph ph-sort-ascending"></i> ${dir === 'asc' ? 'أ-ي' : 'ي-أ'}`;
+        };
+        window.mbxSortGradesTable = function (tableSelector, mode, stateKey, btnId) {
+            const tbl = document.querySelector(tableSelector);
+            if (!tbl) return;
+            const tbody = tbl.querySelector('tbody');
+            if (!tbody) return;
+            const dir = _mbxToggleSortDir(stateKey + '_' + mode);
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            rows.sort((a, b) => {
+                if (mode === 'name') {
+                    const na = (a.querySelector('td:nth-child(2)')?.textContent || a.querySelector('td:nth-child(1)')?.textContent || '').trim();
+                    const nb = (b.querySelector('td:nth-child(2)')?.textContent || b.querySelector('td:nth-child(1)')?.textContent || '').trim();
+                    return dir === 'asc' ? na.localeCompare(nb, 'ar') : nb.localeCompare(na, 'ar');
+                }
+                const getScore = tr => {
+                    const sp = tr.querySelector('[id^="gt-total-"]') || tr.querySelector('td:last-child');
+                    const n = parseFloat(String(sp ? sp.textContent : '').replace(/[^0-9.\-]/g, ''));
+                    return isNaN(n) ? -Infinity : n;
+                };
+                const sa = getScore(a), sb = getScore(b);
+                return dir === 'asc' ? (sb - sa) : (sa - sb);
+            });
+            rows.forEach(r => tbody.appendChild(r));
+            const btn = document.getElementById(btnId);
+            if (btn) {
+                btn.innerHTML = mode === 'name'
+                    ? `<i class="ph ph-sort-ascending"></i> ${dir === 'asc' ? 'أ-ي' : 'ي-أ'}`
+                    : `<i class="ph ph-arrows-down-up"></i> ${dir === 'asc' ? 'الأعلى' : 'الأقل'}`;
+            }
+        };
+        window.saveTraineeManualAttPart = async function (programKey, courseKey, tIndex, field, value, maxVal, inputEl) {
+            if (!hasPermission('editTrainee')) { permissionDenied('إدخال الدرجات'); return; }
+            const program = programsData[programKey];
+            const course = program && Array.isArray(program.courses) ? program.courses.find(c => c.key === courseKey) : null;
+            if (!course) return;
+            if (!course.grades) course.grades = {};
+            const k = String(tIndex);
+            if (!course.grades[k]) course.grades[k] = {};
+            const raw = String(value == null ? '' : value).trim();
+            if (raw === '') {
+                delete course.grades[k][field];
+            } else {
+                const parsed = parseFloat(raw);
+                if (isNaN(parsed)) { if (inputEl) inputEl.value = ''; return; }
+                const clamped = Math.max(0, Math.min(Number(maxVal) || 100, parsed));
+                if (inputEl && clamped !== parsed) inputEl.value = clamped;
+                course.grades[k][field] = clamped;
+            }
+            if (typeof recalcTraineeFinalScore === 'function') recalcTraineeFinalScore(programKey, courseKey, tIndex);
+            if (typeof db !== 'undefined' && db) {
+                try {
+                    await db.collection('programs').doc(programKey).collection('courses').doc(courseKey)
+                        .set({ grades: course.grades, isModuleRecord: !!course.isModuleRecord, moduleId: course.moduleId || null, batchKey: course.batchKey || null }, { merge: true });
+                } catch (_) {}
+            }
+        };
+        window.mbxRestoreDefaultExamGrade = async function (programKey, courseKey, tIndex, typeKey, itemIndex) {
+            const program = programsData[programKey];
+            const course = program && Array.isArray(program.courses) ? program.courses.find(c => c.key === courseKey) : null;
+            if (!course || !course.grades) return;
+            const k = String(tIndex);
+            const g = course.grades[k];
+            if (!g) return;
+            const slotId = typeKey + '_' + itemIndex;
+            const defVal = g._examDefaults && g._examDefaults[slotId];
+            if (defVal === undefined) return;
+            if (!Array.isArray(g[typeKey])) g[typeKey] = [];
+            g[typeKey][itemIndex] = defVal;
+            if (g._manualOverrides) delete g._manualOverrides[slotId];
+            if (!window._gradesData) window._gradesData = {};
+            window._gradesData[`${courseKey}_${tIndex}_${typeKey}_${itemIndex}`] = defVal;
+            if (typeof db !== 'undefined' && db) {
+                try {
+                    await db.collection('programs').doc(programKey).collection('courses').doc(courseKey)
+                        .set({ grades: course.grades }, { merge: true });
+                } catch (_) {}
+            }
+            const panel = document.getElementById('gradesTablePanel-' + courseKey);
+            if (panel && typeof buildGradesTableHTML === 'function') {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = buildGradesTableHTML(programKey, course).trim();
+                const fresh = tmp.firstElementChild;
+                if (fresh) {
+                    const bodyEl = fresh.querySelector('#courseGradesBody-' + CSS.escape(courseKey));
+                    const iconEl = fresh.querySelector('#courseGradesToggleIcon-' + CSS.escape(courseKey));
+                    if (bodyEl) bodyEl.classList.remove('hidden');
+                    if (iconEl) iconEl.style.transform = 'rotate(180deg)';
+                    panel.replaceWith(fresh);
+                }
+            }
+            if (typeof showToast === 'function') showToast('↺ تمت استعادة العلامة الافتراضية من الامتحان', 'success');
+        };
         function toggleCourseSection(bodyId, iconId) {
             const body = document.getElementById(bodyId);
             const icon = document.getElementById(iconId);
@@ -19348,6 +19462,13 @@
                 const tGrades = ((course.grades || {})[tKey]) || {};
 
                 // خلايا المذاكرات
+                const _rstBtn = (typeKey, i) => {
+                    const sid = typeKey + '_' + i;
+                    const hasDef = tGrades._examDefaults && tGrades._examDefaults[sid] !== undefined;
+                    const isOv = tGrades._manualOverrides && tGrades._manualOverrides[sid];
+                    if (!canEdit || !hasDef || !isOv) return '';
+                    return `<button type=\"button\" title=\"استعادة العلامة الافتراضية (${tGrades._examDefaults[sid]})\" onclick=\"mbxRestoreDefaultExamGrade('${programKey}','${course.key}',${tIndex},'${typeKey}',${i})\" class=\"ml-0.5 text-[10px] text-amber-600 hover:text-amber-800 font-bold\" style=\"line-height:1\">↺</button>`;
+                };
                 const quizCells = Array.from({length: quizCount}, (_, i) => {
                     const max = parseFloat((cfg.quizzes||[])[i]||0);
                     const val = (tGrades.quizzes||[])[i] !== undefined ? (tGrades.quizzes||[])[i] : '';
@@ -19356,7 +19477,7 @@
                             value=\"${val}\" placeholder=\"—\"
                             ${canEdit ? '' : 'disabled'}
                             class=\"gt-input w-14 border border-blue-100 rounded-lg px-1 py-0.5 text-[10px] text-center focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200 bg-blue-50/30\"
-                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'quizzes',${i},this.value,${max},this)\">
+                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'quizzes',${i},this.value,${max},this)\">${_rstBtn('quizzes', i)}
                     </td>`;
                 }).join('');
 
@@ -19369,7 +19490,7 @@
                             value=\"${val}\" placeholder=\"—\"
                             ${canEdit ? '' : 'disabled'}
                             class=\"gt-input w-14 border border-purple-100 rounded-lg px-1 py-0.5 text-[10px] text-center focus:outline-none focus:border-purple-400 focus:ring-1 focus:ring-purple-200 bg-purple-50/30\"
-                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'practs',${i},this.value,${max},this)\">
+                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'practs',${i},this.value,${max},this)\">${_rstBtn('practs', i)}
                     </td>`;
                 }).join('');
 
@@ -19377,12 +19498,12 @@
                 const examCells = Array.from({length: examCount}, (_, i) => {
                     const max = parseFloat((cfg.exams||[])[i]||0);
                     const val = (tGrades.exams||[])[i] !== undefined ? (tGrades.exams||[])[i] : '';
-                    return `<td class=\"px-1 py-1 text-center\">
+                    return `<td class=\"px-1 py-1 text-center whitespace-nowrap\">
                         <input type=\"number\" min=\"0\" max=\"${max}\" step=\"0.5\"
                             value=\"${val}\" placeholder=\"—\"
                             ${canEdit ? '' : 'disabled'}
                             class=\"gt-input w-14 border border-indigo-100 rounded-lg px-1 py-0.5 text-[10px] text-center focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 bg-indigo-50/30\"
-                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'exams',${i},this.value,${max},this)\">
+                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'exams',${i},this.value,${max},this)\">${_rstBtn('exams', i)}
                     </td>`;
                 }).join('');
 
@@ -19395,15 +19516,17 @@
                             value=\"${val}\" placeholder=\"—\"
                             ${canEdit ? '' : 'disabled'}
                             class=\"gt-input w-14 border border-teal-100 rounded-lg px-1 py-0.5 text-[10px] text-center focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-200 bg-teal-50/30\"
-                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'projects',${i},this.value,${max},this)\">
+                            onchange=\"saveTraineeGradeField('${programKey}','${course.key}',${tIndex},'projects',${i},this.value,${max},this)\">${_rstBtn('projects', i)}
                     </td>`;
                 }).join('');
 
-                // علامة الحضور والمشاركة (محسوبة تلقائياً)
-                const attScore  = attTotal  > 0 ? (calcAttendanceScore(tKey, course, sessions)    ?? 0) : null;
-                const partScore = partTotal > 0 ? (calcParticipationScore(tKey, course, sessions) ?? 0) : null;
-                const attCell   = attTotal  > 0 ? `<td class=\"px-2 py-1 text-center\"><span class=\"text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 rounded-full px-2 py-0.5\">${attScore}</span></td>`  : '';
-                const partCell  = partTotal > 0 ? `<td class=\"px-2 py-1 text-center\"><span class=\"text-[10px] font-bold text-yellow-700 bg-yellow-50 border border-yellow-200 rounded-full px-2 py-0.5\">${partScore}</span></td>` : '';
+                // علامة الحضور والمشاركة (تُحسب تلقائياً ويمكن تعديلها يدوياً)
+                const _autoAtt  = attTotal  > 0 ? (calcAttendanceScore(tKey, course, sessions)    ?? 0) : null;
+                const _autoPart = partTotal > 0 ? (calcParticipationScore(tKey, course, sessions) ?? 0) : null;
+                const attScore  = attTotal  > 0 ? ((tGrades.attManual !== undefined && tGrades.attManual !== null && tGrades.attManual !== '') ? parseFloat(tGrades.attManual) : _autoAtt) : null;
+                const partScore = partTotal > 0 ? ((tGrades.partManual !== undefined && tGrades.partManual !== null && tGrades.partManual !== '') ? parseFloat(tGrades.partManual) : _autoPart) : null;
+                const attCell   = attTotal  > 0 ? (canEdit ? `<td class=\"px-1 py-1 text-center\"><input type=\"number\" min=\"0\" max=\"${attTotal}\" step=\"0.5\" value=\"${attScore ?? ''}\" placeholder=\"${_autoAtt ?? 0}\" class=\"gt-input w-14 text-center text-xs border border-green-200 rounded-lg py-1 focus:outline-none focus:border-green-400 bg-green-50/40 font-bold text-green-700\" onchange=\"saveTraineeManualAttPart('${programKey}','${course.key}',${tIndex},'attManual',this.value,${attTotal},this)\"></td>` : `<td class=\"px-2 py-1 text-center\"><span class=\"text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 rounded-full px-2 py-0.5\">${attScore}</span></td>`) : '';
+                const partCell  = partTotal > 0 ? (canEdit ? `<td class=\"px-1 py-1 text-center\"><input type=\"number\" min=\"0\" max=\"${partTotal}\" step=\"0.5\" value=\"${partScore ?? ''}\" placeholder=\"${_autoPart ?? 0}\" class=\"gt-input w-14 text-center text-xs border border-yellow-200 rounded-lg py-1 focus:outline-none focus:border-yellow-400 bg-yellow-50/40 font-bold text-yellow-700\" onchange=\"saveTraineeManualAttPart('${programKey}','${course.key}',${tIndex},'partManual',this.value,${partTotal},this)\"></td>` : `<td class=\"px-2 py-1 text-center\"><span class=\"text-[10px] font-bold text-yellow-700 bg-yellow-50 border border-yellow-200 rounded-full px-2 py-0.5\">${partScore}</span></td>`) : '';
 
                 // المجموع النهائي والتقدير
                 const quizSum  = (tGrades.quizzes  || []).reduce((s,v)=>s+parseFloat(v||0),0);
@@ -19494,7 +19617,15 @@
                         <i class=\"ph ph-table\"></i> ${_gradesTableTitle}
                         <span class=\"text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold\">${trainees.length} متدرب</span>
                     </h3>
-                    <div class=\"flex items-center gap-2\">
+                    <div class=\"flex items-center gap-1.5 flex-wrap\">
+                        <button type=\"button\" id=\"gtSortName-${course.key}\" onclick=\"mbxSortGradesTable('#gradesTablePanel-${course.key} table','name','gt_${course.key}','gtSortName-${course.key}')\"
+                            class=\"text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\" title=\"ترتيب أبجدي\">
+                            <i class=\"ph ph-sort-ascending\"></i> أ-ي
+                        </button>
+                        <button type=\"button\" id=\"gtSortScore-${course.key}\" onclick=\"mbxSortGradesTable('#gradesTablePanel-${course.key} table','score','gt_${course.key}','gtSortScore-${course.key}')\"
+                            class=\"text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition\" title=\"ترتيب حسب المجموع\">
+                            <i class=\"ph ph-arrows-down-up\"></i> الأعلى
+                        </button>
                         ${canEdit ? `<button type=\"button\"
                             class=\"text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition\"
                             onclick=\"saveAllGrades('${programKey}','${course.key}')\">
@@ -19586,6 +19717,8 @@
             if (!course.grades[String(tIndex)]) course.grades[String(tIndex)] = {};
             if (!course.grades[String(tIndex)][typeKey]) course.grades[String(tIndex)][typeKey] = [];
             course.grades[String(tIndex)][typeKey][itemIndex] = clamped;
+            if (!course.grades[String(tIndex)]._manualOverrides) course.grades[String(tIndex)]._manualOverrides = {};
+            course.grades[String(tIndex)]._manualOverrides[typeKey + '_' + itemIndex] = true;
 
             recalcTraineeFinalScore(programKey, courseKey, tIndex);
 
@@ -19877,7 +20010,11 @@
                                     <i class="ph ph-users-three"></i> ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'الطلاب' : 'المتدربون'}
                                     <span class="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold">${course.traineesCount}</span>
                                 </h3>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <button type="button" id="trSortBtn-${course.key}" onclick="mbxSortTraineesDOM('${course.key}')"
+                                        class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition-colors" title="ترتيب الطلاب أبجدياً">
+                                        <i class="ph ph-sort-ascending"></i> أ-ي
+                                    </button>
                                     ${hasPermission('addTrainee') && !document.body.classList.contains('trainer-mode') ? `<button class="text-xs bg-primary text-white px-3 py-1.5 rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors" onclick="addTrainee('${programKey}', '${course.key}')">
                                     <i class="ph ph-user-plus"></i> ${(window.isMultiCourseProgram && window.isMultiCourseProgram(program)) ? 'إضافة طالب' : 'إضافة متدرب'}
                                     </button>` : ''}
@@ -28056,14 +28193,43 @@
                     showToast(`✅ تم حفظ نتائج ${savedCount} طالب`, 'success');
                 }
                 if (savedCount && !silent) {
-                    addNotification({
+                    const _normPc = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+                    const _pcTraineeIds = [];
+                    if (typeof registryTrainees !== 'undefined' && Array.isArray(registryTrainees)) {
+                        students.forEach(st => {
+                            const sNm = _normPc(st && st.name);
+                            if (!sNm) return;
+                            const recT = registryTrainees.find(t => _normPc(t && (t.nameAr || t.name)) === sNm);
+                            if (recT && recT.id && !_pcTraineeIds.includes(recT.id)) _pcTraineeIds.push(recT.id);
+                        });
+                    }
+                    const _pcTrainerNames = [];
+                    const _pushTr = nm => { const s = String(nm || '').trim(); if (s && !_pcTrainerNames.includes(s)) _pcTrainerNames.push(s); };
+                    if (course) { _pushTr(course.mainTrainer); _pushTr(course.assistTrainer1); _pushTr(course.assistTrainer2); }
+                    const _exSubPc = String(exam.subjectName || exam.subject || exam.moduleName || '').trim();
+                    const _modPc = (program && Array.isArray(program.modules))
+                        ? program.modules.find(m => m && ((exam.moduleId && m.id === exam.moduleId) || (_exSubPc && String(m.name || '').trim() === _exSubPc)))
+                        : null;
+                    if (_modPc) {
+                        if (Array.isArray(_modPc.instructors)) _modPc.instructors.forEach(x => _pushTr(x && x.name));
+                        _pushTr(_modPc.instructorName);
+                    }
+                    _pushTr(exam.instructorName);
+                    const _pcNotifPayload = {
                         type: 'exam',
                         action: 'paperCorrectionSaved',
                         title: '☁️ تم حفظ تصحيح ورقي',
                         body: `تم حفظ نتائج ${savedCount} طالب لامتحان "${exam.examDate || ''}" (${exam.subjectName || course?.code || ''})`,
                         icon: 'ph-cloud-check',
-                        targetUids: currentUser?.uid ? [currentUser.uid] : null,
-                    });
+                        programKey: batch.programKey || null,
+                        courseKey: batch.courseKey || null
+                    };
+                    if (_pcTraineeIds.length) _pcNotifPayload.targetTraineeIds = _pcTraineeIds;
+                    if (_pcTrainerNames.length) _pcNotifPayload.targetTrainerNames = _pcTrainerNames;
+                    if (!_pcTraineeIds.length && !_pcTrainerNames.length && currentUser?.uid) {
+                        _pcNotifPayload.targetUids = [currentUser.uid];
+                    }
+                    addNotification(_pcNotifPayload);
                 }
                 // إبطال ذاكرة الشجرة المؤقتة كي تُحمَّل مجدداً محدَّثة عند تصفحها لاحقاً
                 pcBrowseTreeState = { tree: null, expandedYear: null, expandedSemester: null, expandedCourse: null };
@@ -44066,23 +44232,25 @@ function _shouldShowNotif(data, userRole, cu) {
         return !!(effUid && (targetUids.includes(effUid) || (cu && cu.uid && targetUids.includes(cu.uid))));
     }
 
-    // ── استهداف دقيق: متدرب واحد بعينه (مثل تعديل حضوره/تقييمه) ──
-    // يظهر للأدمن (بجميع حساباته) وللمتدرب المستهدف فقط، وليس لبقية
-    // المتدربين أو المدربين
-    if (Array.isArray(targetTraineeIds) && targetTraineeIds.length) {
+    // ── استهداف دقيق: متدربون و/أو مدرّبون بعينهم ──
+    // عند وجود القائمتين معاً (مثل إشعارات الجدول الأسبوعي وبداية/نهاية المحاضرات
+    // والتصحيح الورقي)، يجب أن يصل للمتدربين المستهدفين وللمدرّبين المستهدفين معاً
+    const hasTargetTrainees = Array.isArray(targetTraineeIds) && targetTraineeIds.length > 0;
+    const hasTargetTrainers = Array.isArray(targetTrainerNames) && targetTrainerNames.length > 0;
+    if (hasTargetTrainees || hasTargetTrainers) {
         if (userRole === 'admin') return true;
-        if (userRole === 'trainee') return !!(cu && cu.traineeId && targetTraineeIds.includes(cu.traineeId));
-        return false;
-    }
-
-    // ── استهداف دقيق: مدرّب/مدرّبون بعينهم (مثل مدربي دورة أُنشئ لها امتحان) ──
-    // يظهر للأدمن (بجميع حساباته) وللمدرّب/المدرّبين المستهدفين فقط
-    if (Array.isArray(targetTrainerNames) && targetTrainerNames.length) {
-        if (userRole === 'admin') return true;
-        if (userRole === 'trainer') {
-            const trainerName = (cu && (cu.name || cu.displayName)) || '';
-            if (!trainerName) return false;
-            return targetTrainerNames.some(n => n && (n.includes(trainerName) || trainerName.includes(n)));
+        if (hasTargetTrainees && userRole === 'trainee') {
+            return !!(cu && cu.traineeId && targetTraineeIds.includes(cu.traineeId));
+        }
+        if (hasTargetTrainers && userRole === 'trainer') {
+            const trainerNames = [cu && cu.name, cu && cu.displayName, cu && cu.nameAr]
+                .map(x => String(x || '').trim())
+                .filter(Boolean);
+            if (!trainerNames.length) return false;
+            return targetTrainerNames.some(n => {
+                const tn = String(n || '').trim();
+                return tn && trainerNames.some(me => tn.includes(me) || me.includes(tn));
+            });
         }
         return false;
     }
@@ -49171,6 +49339,31 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
         if (_p && _c && typeof renderCourseDetailsContent === 'function') renderCourseDetailsContent(_p, _c);
     };
 
+    window.mbxToggleModuleAlphaSort = function (pk, bk) {
+        window._mbxSortState = window._mbxSortState || {};
+        const key = 'mod_' + pk + '_' + (bk || 'main');
+        const wasAlpha = !!window._mbxSortState[key + '_alpha'];
+        window._mbxSortState[key + '_alpha'] = true;
+        window._mbxSortState[key] = wasAlpha ? (window._mbxSortState[key] === 'asc' ? 'desc' : 'asc') : 'asc';
+        const prog = programsData[pk];
+        if (!prog) return;
+        const bodyId = 'progModsBody-' + pk + '-' + (bk || 'main');
+        const oldEl = document.getElementById(bodyId);
+        const cardEl = oldEl ? oldEl.closest('.glass-element') : null;
+        if (cardEl) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = window.renderProgramModulesCardHTML(pk, prog, bk || undefined).trim();
+            const fresh = tmp.firstElementChild;
+            if (fresh) {
+                const nb = fresh.querySelector('[id^="progModsBody-"]');
+                const ni = fresh.querySelector('[id^="progModsIcon-"]');
+                if (nb) nb.classList.remove('hidden');
+                if (ni) ni.style.transform = 'rotate(180deg)';
+                cardEl.replaceWith(fresh);
+            }
+        }
+    };
+
     window.renderProgramModulesCardHTML = function (programKey, program, batchKey) {
         const _bkArg = batchKey ? `, '${_esc(batchKey)}'` : '';
         const allMods = Array.isArray(program.modules) ? program.modules : [];
@@ -49201,7 +49394,14 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 return yOk && sOk;
             })
             : [...allMods];
+        const _modSortKey = 'mod_' + programKey + '_' + (batchKey || 'main');
+        const _modSortDir = (window._mbxSortState && window._mbxSortState[_modSortKey]) || 'asc';
+        const _modSortByAlpha = !!(window._mbxSortState && window._mbxSortState[_modSortKey + '_alpha']);
         const mods = [..._rawMods].sort((a, b) => {
+            if (_modSortByAlpha) {
+                const c = String(a?.name || '').localeCompare(String(b?.name || ''), 'ar');
+                return _modSortDir === 'asc' ? c : -c;
+            }
             const yd = _normRank(a?.year, _yearMap) - _normRank(b?.year, _yearMap);
             if (yd !== 0) return yd;
             const sd = _normRank(a?.semester, _semMap) - _normRank(b?.semester, _semMap);
@@ -49222,17 +49422,19 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                         ${filterLabel && !showAll ? `<span class="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold">${_esc(filterLabel)}</span>` : ''}
                     </h3>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        ${(hasFilter && mods.length !== allMods.length) ? `<button type="button" onclick="window.mbxToggleShowAllBatchModules('${programKey}', '${_esc(batchKey)}')" class="text-[11px] glass-panel px-2.5 py-1.5 rounded-xl font-semibold text-gray-600 hover:text-primary transition-colors">${showAll ? 'المقررات المطابقة فقط' : 'عرض الكل'}</button>` : ''}
+                        <button type="button" onclick="window.mbxToggleModuleAlphaSort('${programKey}', '${_esc(batchKey || '')}')" class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-xl font-semibold hover:border-primary hover:text-primary transition-colors flex items-center gap-1" title="ترتيب المقررات أبجدياً">
+                            <i class="ph ph-sort-ascending"></i> ${_modSortByAlpha ? (_modSortDir === 'asc' ? 'أ-ي' : 'ي-أ') : 'ترتيب'}
+                        </button>
                         ${canAdd ? `<button type="button" onclick="window.addProgramModule('${programKey}')" class="text-xs bg-primary hover:bg-primary/90 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 shadow-sm transition-colors">
                             <i class="ph ph-plus"></i> إضافة
                         </button>` : ''}
                         <button type="button" onclick="toggleCourseSection('progModsBody-${_esc(programKey)}-${_esc(batchKey || 'main')}','progModsIcon-${_esc(programKey)}-${_esc(batchKey || 'main')}')"
                             class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء المقررات">
-                            <i id="progModsIcon-${_esc(programKey)}-${_esc(batchKey || 'main')}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(180deg);"></i>
+                            <i id="progModsIcon-${_esc(programKey)}-${_esc(batchKey || 'main')}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
                         </button>
                     </div>
                 </div>
-                <div id="progModsBody-${_esc(programKey)}-${_esc(batchKey || 'main')}">
+                <div id="progModsBody-${_esc(programKey)}-${_esc(batchKey || 'main')}" class="hidden">
                 ${mods.length > 0 ? `
                 <div class="space-y-3">
                     ${mods.map(m => {
@@ -49687,14 +49889,13 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
                 <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
                     <h3 class="font-bold text-base text-primary flex items-center gap-2">
                         <i class="ph ph-calendar-check"></i> جدول الحضور اليومي
-                        <span class="text-[11px] text-gray-500 font-normal">(حاضر ✓ / غائب ✗ — بدون درجات مشاركة)</span>
                     </h3>
                     <button type="button" onclick="toggleCourseSection('dailyAttBody-${_esc(course.key)}','dailyAttIcon-${_esc(course.key)}')"
                         class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الحضور">
-                        <i id="dailyAttIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(180deg);"></i>
+                        <i id="dailyAttIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
                     </button>
                 </div>
-                <div id="dailyAttBody-${_esc(course.key)}">
+                <div id="dailyAttBody-${_esc(course.key)}" class="hidden">
                 ${(trainees.length && dates.length) ? `
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs border-collapse">
@@ -49803,8 +50004,10 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
             const partTotal = parseFloat(cfg.partTotal || 0);
             const sessions = (typeof getCourseSessionDates === 'function') ? getCourseSessionDates(rec) : [];
             const tKey = String(tIndex);
-            const attScore = (attTotal > 0 && typeof calcAttendanceScore === 'function') ? (calcAttendanceScore(tKey, rec, sessions) ?? 0) : 0;
-            const partScore = (partTotal > 0 && typeof calcParticipationScore === 'function') ? (calcParticipationScore(tKey, rec, sessions) ?? 0) : 0;
+            const _autoAtt = (attTotal > 0 && typeof calcAttendanceScore === 'function') ? (calcAttendanceScore(tKey, rec, sessions) ?? 0) : 0;
+            const _autoPart = (partTotal > 0 && typeof calcParticipationScore === 'function') ? (calcParticipationScore(tKey, rec, sessions) ?? 0) : 0;
+            const attScore = (tGrades.attManual !== undefined && tGrades.attManual !== null && tGrades.attManual !== '') ? parseFloat(tGrades.attManual) : _autoAtt;
+            const partScore = (tGrades.partManual !== undefined && tGrades.partManual !== null && tGrades.partManual !== '') ? parseFloat(tGrades.partManual) : _autoPart;
             if (!hasManual && !(attTotal > 0) && !(partTotal > 0)) return NaN;
             const sumArr = arr => (Array.isArray(arr) ? arr : []).reduce((s, v) => s + (isNaN(parseFloat(v)) ? 0 : parseFloat(v)), 0);
             const total = sumArr(tGrades.quizzes) + sumArr(tGrades.practs) + sumArr(tGrades.exams) + sumArr(tGrades.projects) + Number(attScore || 0) + Number(partScore || 0);
@@ -49813,16 +50016,26 @@ window._requestBrowserNotifPermission = _requestBrowserNotifPermission;
 
         return `
             <div class="glass-element rounded-xl p-5">
-                <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
                     <h3 class="font-bold text-base text-emerald-700 flex items-center gap-2">
                         <i class="ph ph-exam"></i> جدول الدرجات الشامل
                     </h3>
-                    <button type="button" id="multiGradesToggleBtn-${_esc(course.key)}" onclick="toggleCourseSection('multiGradesBody-${_esc(course.key)}','multiGradesToggleIcon-${_esc(course.key)}')"
-                        class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الدرجات الشامل">
-                        <i id="multiGradesToggleIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(180deg);"></i>
-                    </button>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button type="button" id="mcSortName-${_esc(course.key)}" onclick="mbxSortGradesTable('#multiGradesBody-${_esc(course.key)} table','name','mc_${_esc(course.key)}','mcSortName-${_esc(course.key)}')"
+                            class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition" title="ترتيب أبجدي">
+                            <i class="ph ph-sort-ascending"></i> أ-ي
+                        </button>
+                        <button type="button" id="mcSortScore-${_esc(course.key)}" onclick="mbxSortGradesTable('#multiGradesBody-${_esc(course.key)} table','score','mc_${_esc(course.key)}','mcSortScore-${_esc(course.key)}')"
+                            class="text-[11px] bg-white border border-gray-200 text-gray-600 px-2.5 py-1.5 rounded-lg flex items-center gap-1 hover:border-primary hover:text-primary transition" title="ترتيب حسب المحصلة">
+                            <i class="ph ph-arrows-down-up"></i> الأعلى
+                        </button>
+                        <button type="button" id="multiGradesToggleBtn-${_esc(course.key)}" onclick="toggleCourseSection('multiGradesBody-${_esc(course.key)}','multiGradesToggleIcon-${_esc(course.key)}')"
+                            class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء جدول الدرجات الشامل">
+                            <i id="multiGradesToggleIcon-${_esc(course.key)}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
+                        </button>
+                    </div>
                 </div>
-                <div id="multiGradesBody-${_esc(course.key)}" class="overflow-x-auto">
+                <div id="multiGradesBody-${_esc(course.key)}" class="hidden overflow-x-auto">
                     <table class="w-full text-xs border-collapse min-w-[520px]">
                         <thead>
                             <tr class="bg-slate-100 border-b">
@@ -50348,33 +50561,36 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
         }).join('');
 
         return `
-            <div id="weeklySchedCardWrap-${escCk}" class="glass-element rounded-xl p-5">
-                <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                    <h3 class="font-bold text-base text-primary flex items-center gap-2">
-                        <i class="ph ph-calendar-dots"></i> الجدول الأسبوعي
-                    </h3>
+            <div id="weeklySchedCardWrap-${escCk}" class="glass-element rounded-2xl p-5 border border-white/60">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl glass-icon-tile flex items-center justify-center text-primary text-lg shrink-0">
+                            <i class="ph ph-calendar-dots"></i>
+                        </div>
+                        <h3 class="font-bold text-base text-primary">الجدول الأسبوعي</h3>
+                    </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         ${canEdit ? `
-                        <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold flex items-center gap-1">
+                        <button type="button" onclick="window.schedAddSlot('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl glass-panel hover:border-primary/40 text-primary text-xs font-bold flex items-center gap-1 transition-colors">
                             <i class="ph ph-plus"></i> إضافة
                         </button>
-                        <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm">
+                        <button type="button" onclick="window.schedSaveNow('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition-colors">
                             <i class="ph ph-floppy-disk"></i> حفظ
                         </button>
-                        <button type="button" onclick="window.mbxPrintWeeklySchedule('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-gray-700 text-xs font-bold flex items-center gap-1 border border-gray-200">
+                        <button type="button" onclick="window.mbxPrintWeeklySchedule('${escPk}','${escCk}')" class="px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-gray-700 text-xs font-bold flex items-center gap-1 border border-gray-200 transition-colors">
                             <i class="ph ph-printer"></i> طباعة
                         </button>` : ''}
                         <button type="button" id="weeklySchedToggleBtn-${escCk}" onclick="toggleCourseSection('weeklySchedBody-${escCk}','weeklySchedToggleIcon-${escCk}')"
                             class="w-8 h-8 rounded-lg glass-icon-btn flex items-center justify-center text-primary hover:bg-primary/10 transition-colors" title="إظهار/إخفاء الجدول الأسبوعي">
-                            <i id="weeklySchedToggleIcon-${escCk}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(180deg);"></i>
+                            <i id="weeklySchedToggleIcon-${escCk}" class="ph ph-caret-down text-sm" style="transition:transform 0.2s ease; transform:rotate(0deg);"></i>
                         </button>
                     </div>
                 </div>
-                <div id="weeklySchedBody-${escCk}" class="overflow-x-auto bg-white rounded-xl border border-gray-200">
+                <div id="weeklySchedBody-${escCk}" class="hidden mt-4 overflow-x-auto rounded-2xl border border-primary/15 bg-white/85 shadow-sm">
                     <table class="w-full text-xs border-collapse">
                         <thead>
-                            <tr class="bg-slate-100 border-b border-gray-200">
-                                <th class="text-right px-3 py-2.5 font-bold text-gray-700 sticky right-0 bg-slate-100 z-10 min-w-[110px]">أيام الدوام</th>
+                            <tr style="background:linear-gradient(135deg, rgba(7,144,172,.12), rgba(5,107,128,.05));" class="border-b border-primary/15">
+                                <th class="text-right px-4 py-3 font-bold text-primary sticky right-0 z-10 min-w-[115px]" style="background:rgba(240,249,251,0.98);">أيام الدوام</th>
                                 ${headerCols || '<th class="p-3 text-gray-400 font-normal">لا توجد أوقات محاضرات مضافة</th>'}
                             </tr>
                         </thead>
@@ -51432,6 +51648,13 @@ window.mbxEnhanceScanForOCR = function (dataUrlOrBase64) {
                 const k = String(idx);
                 if (!course.grades[k]) course.grades[k] = {};
                 if (!Array.isArray(course.grades[k][_slotKey])) course.grades[k][_slotKey] = [];
+                if (!course.grades[k]._examDefaults) course.grades[k]._examDefaults = {};
+                const _slotId = _slotKey + '_' + _slotIdx;
+                if (course.grades[k]._examDefaults[_slotId] !== weighted) {
+                    course.grades[k]._examDefaults[_slotId] = weighted;
+                }
+                const _isManuallyOverridden = !!(course.grades[k]._manualOverrides && course.grades[k]._manualOverrides[_slotId]);
+                if (_isManuallyOverridden) return;
                 const prev = course.grades[k][_slotKey][_slotIdx];
                 if (prev === undefined || prev === null || prev === '' || Number(prev) !== weighted) {
                     course.grades[k][_slotKey][_slotIdx] = weighted;
